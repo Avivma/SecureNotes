@@ -4,16 +4,22 @@ import android.app.Application
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
-import androidx.annotation.MainThread
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.LiveData
-import androidx.lifecycle.MutableLiveData
+import androidx.lifecycle.viewModelScope
+import com.example.securenotes.features.biometric.ui.state.BiometricEvent
 import com.example.securenotes.features.biometric.ui.state.BiometricIntention
 import com.example.securenotes.features.biometric.ui.state.BiometricState
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import java.util.concurrent.Executor
 import javax.inject.Inject
 import kotlin.coroutines.resume
@@ -23,30 +29,39 @@ import kotlin.coroutines.suspendCoroutine
 class BiometricViewModel @Inject constructor(
     private val application: Application
 ) : AndroidViewModel(application) {
-    private var biometricPrompt: BiometricPrompt? = null
-    private val _authenticationResultLiveData = MutableLiveData<BiometricState>()
-    val authenticationResultLiveData: LiveData<BiometricState> = _authenticationResultLiveData
 
-    @MainThread
-    suspend fun action(intention: BiometricIntention) {
+    private var biometricPrompt: BiometricPrompt? = null
+
+    private val _state = MutableStateFlow<BiometricState>(BiometricState.AskingForBiometric)
+    val state: StateFlow<BiometricState> = _state.asStateFlow()
+
+    private val _event = MutableSharedFlow<BiometricEvent>(extraBufferCapacity = 1)
+    val event: SharedFlow<BiometricEvent> = _event.asSharedFlow()
+
+    fun action(intention: BiometricIntention) {
         when (intention) {
-            is BiometricIntention.AuthenticateUser -> authenticateWithBiometrics(intention.authenticationParams)
+            is BiometricIntention.AuthenticateUser -> viewModelScope.launch {
+                authenticateWithBiometrics(intention.authenticationParams)
+            }
             BiometricIntention.CancelAuthentication -> cancelAuthentication()
         }
     }
 
-    private suspend fun authenticateWithBiometrics(authenticationParams: Triple<FragmentActivity, Executor, BiometricPrompt.PromptInfo>) {
-        _authenticationResultLiveData.value = BiometricState.AskingForBiometric
+    private suspend fun authenticateWithBiometrics(
+        authenticationParams: Triple<FragmentActivity, Executor, BiometricPrompt.PromptInfo>
+    ) {
+        _state.value = BiometricState.AskingForBiometric
         if (!isAuthenticationAvailable()) {
-            _authenticationResultLiveData.value = BiometricState.DisplayUnavailableMessage
+            _event.emit(BiometricEvent.ShowUnavailableMessage)
             return
         }
-
         val (activity, executor, promptInfo) = authenticationParams
-        val authenticateSucceeded = hasAuthenticate(activity, executor, promptInfo)
-        _authenticationResultLiveData.value =
-            if (authenticateSucceeded) BiometricState.Navigation.NavigateToMainScreen
-            else BiometricState.DisplayFailedMessage
+        val succeeded = hasAuthenticate(activity, executor, promptInfo)
+        if (succeeded) {
+            _event.emit(BiometricEvent.NavigateToMain)
+        } else {
+            _state.value = BiometricState.DisplayFailedMessage
+        }
     }
 
     private suspend fun hasAuthenticate(
@@ -59,16 +74,13 @@ class BiometricViewModel @Inject constructor(
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                     continuation.resume(true)
                 }
-
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                     continuation.resume(false)
                 }
-
                 override fun onAuthenticationFailed() {
-                    // Authentication failed – allow retry
+                    // allow retry
                 }
             })
-
         authenticateSafe(promptInfo)
     }
 
@@ -84,7 +96,8 @@ class BiometricViewModel @Inject constructor(
 
     private fun isAuthenticationAvailable(): Boolean {
         val biometricManager = BiometricManager.from(application)
-        return biometricManager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
+        return biometricManager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) ==
+                BiometricManager.BIOMETRIC_SUCCESS
     }
 
     private fun cancelAuthentication() {

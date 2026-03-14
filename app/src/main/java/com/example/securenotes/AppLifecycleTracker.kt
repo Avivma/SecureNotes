@@ -2,13 +2,13 @@ package com.example.securenotes
 
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
-import androidx.navigation.NavController
 import com.example.securenotes.features.biometric.utils.AppStateTracker
-import com.example.securenotes.features.main.ui.MainFragmentDirections
+import com.example.securenotes.navigation.ActivityNavigationViewModel
+import com.example.securenotes.navigation.Navigation
 import java.util.concurrent.TimeUnit
 
 class AppLifecycleTracker(
-    private val navControllerProvider: NavController
+    private val navigationViewModel: ActivityNavigationViewModel
 ) : DefaultLifecycleObserver {
 
     override fun onStop(owner: LifecycleOwner) {
@@ -17,7 +17,7 @@ class AppLifecycleTracker(
 
     override fun onStart(owner: LifecycleOwner) {
         if (hasTimePassed(1)) {
-            navigateToBiometric()
+            navigationViewModel.navigateTo(Navigation.ToBiometric)
         }
     }
 
@@ -25,10 +25,5 @@ class AppLifecycleTracker(
         val now = System.currentTimeMillis()
         val last = AppStateTracker.lastBackgroundTimestamp
         return last != null && now - last > TimeUnit.MINUTES.toMillis(minutes.toLong())
-    }
-
-    private fun navigateToBiometric() {
-        val direction = MainFragmentDirections.actionGlobalBiometricFragment()
-        navControllerProvider.navigate(direction)
     }
 }

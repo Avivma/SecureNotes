@@ -2,61 +2,54 @@ package com.example.securenotes
 
 import android.os.Bundle
 import android.view.WindowManager
+import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ProcessLifecycleOwner
-import androidx.navigation.NavController
-import androidx.navigation.fragment.NavHostFragment
+import androidx.navigation.compose.rememberNavController
 import com.example.securenotes.core.utils.L
-import com.example.securenotes.databinding.ActivityMainBinding
+import com.example.securenotes.navigation.ActivityNavigationViewModel
+import com.example.securenotes.navigation.AppNavGraph
+import com.example.securenotes.shared.ui.locals.LocalNavigationViewModel
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
 class MainActivity : AppCompatActivity() {
 
-    private lateinit var binding: ActivityMainBinding
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        // Initialize DataBinding
-        binding = ActivityMainBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-
-        enableEdgeToEdge()
-
-        ViewCompat.setOnApplyWindowInsetsListener(findViewById(android.R.id.content)) { _, insets ->
-            val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            binding.root.setPadding(
-                systemBars.left,
-                systemBars.top,
-                systemBars.right,
-                systemBars.bottom
-            )
-            insets
-        }
 
         window.setFlags(
             WindowManager.LayoutParams.FLAG_SECURE,
             WindowManager.LayoutParams.FLAG_SECURE
         )
 
-        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        enableEdgeToEdge()
 
-        val lifecycleObserver = AppLifecycleTracker(getNavController())
-        ProcessLifecycleOwner.get().lifecycle.addObserver(lifecycleObserver)
-
-        L.setup()
-
+//        L.setup()
         L.i("SecureNotesMainActivity - onCreate")
-    }
 
-    //    fun getNavController(): NavController = this.findNavController(R.id.nav_host_fragment)
-    fun getNavController(): NavController {
-        val navHostFragment =
-            supportFragmentManager.findFragmentById(R.id.nav_host_fragment) as NavHostFragment
-        return navHostFragment.navController
+        setContent {
+            val navController = rememberNavController()
+            val activityNavViewModel: ActivityNavigationViewModel = hiltViewModel()
+            activityNavViewModel.setNavController(navController)
+
+            DisposableEffect(activityNavViewModel) {
+                val tracker = AppLifecycleTracker(activityNavViewModel)
+                val lifecycle = ProcessLifecycleOwner.get().lifecycle
+                lifecycle.addObserver(tracker)
+                onDispose { lifecycle.removeObserver(tracker) }
+            }
+
+            CompositionLocalProvider(LocalNavigationViewModel provides activityNavViewModel) {
+                MaterialTheme {
+                    AppNavGraph(navController = navController)
+                }
+            }
+        }
     }
 }

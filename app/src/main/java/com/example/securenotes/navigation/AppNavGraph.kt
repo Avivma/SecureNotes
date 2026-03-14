@@ -1,0 +1,59 @@
+package com.example.securenotes.navigation
+
+import androidx.compose.runtime.Composable
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.toRoute
+import com.example.securenotes.features.biometric.ui.compose.BiometricScreen
+import com.example.securenotes.features.main.ui.compose.MainScreen
+import com.example.securenotes.features.modifynote.ui.compose.screens.ModifyNoteScreen
+import com.example.securenotes.shared.search.ui.compose.SearchScreen
+import com.example.securenotes.shared.utils.Consts
+import kotlinx.serialization.Serializable
+
+@Composable
+fun AppNavGraph(navController: NavHostController) {
+    NavHost(navController = navController, startDestination = ScreensRoute.Biometric) {
+
+        composable<ScreensRoute.Biometric> {
+            BiometricScreen(viewModel = hiltViewModel())
+        }
+
+        composable<ScreensRoute.Main> {
+            MainScreen(viewModel = hiltViewModel())
+        }
+
+        composable<ScreensRoute.ModifyNote> { backStackEntry ->
+            val route = backStackEntry.toRoute<ScreensRoute.ModifyNote>()
+            ModifyNoteScreen(
+                viewModel = hiltViewModel(),
+                noteId = route.noteId,
+                searchText = route.searchText,
+            )
+        }
+
+        composable<ScreensRoute.Search> {
+            SearchScreen(viewModel = hiltViewModel())
+        }
+    }
+}
+
+@Serializable
+sealed class ScreensRoute {
+    @Serializable
+    data object Biometric : ScreensRoute()
+
+    @Serializable
+    data object Main : ScreensRoute()
+
+    @Serializable
+    data class ModifyNote(
+        val noteId: Int = Consts.NO_ID,
+        val searchText: String = ""
+    ) : ScreensRoute()
+
+    @Serializable
+    data object Search : ScreensRoute()
+}

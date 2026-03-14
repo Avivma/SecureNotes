@@ -8,8 +8,9 @@ import com.example.securenotes.core.utils.L
 import com.example.securenotes.features.modifynote.domain.model.ModifyNoteModel
 import com.example.securenotes.features.modifynote.domain.usecase.GetNoteUseCase
 import com.example.securenotes.features.modifynote.domain.usecase.SaveNoteUseCase
+import com.example.securenotes.features.modifynote.ui.state.ModifyNoteEvent
 import com.example.securenotes.features.modifynote.ui.state.ModifyNoteIntention
-import com.example.securenotes.features.modifynote.ui.state.ModifyNoteState
+import com.example.securenotes.features.modifynote.ui.state.ModifyNoteUiState
 import com.example.securenotes.features.modifynote.ui.utils.ContinuousButtonOperationManager
 import com.example.securenotes.features.modifynote.ui.utils.ModifyNoteViewsManager
 import com.example.securenotes.features.modifynote.ui.utils.ModifyNoteViewsManager.ViewData
@@ -20,7 +21,12 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -34,167 +40,152 @@ class ModifyNoteViewModel @Inject constructor(
     private val getNoteUseCase: GetNoteUseCase
 ) : ViewModel() {
 
-    var state: SharedFlow<ModifyNoteState> = MutableSharedFlow()
-    private var _state: MutableSharedFlow<ModifyNoteState> =
-        state as MutableSharedFlow<ModifyNoteState>
+    private val _state = MutableStateFlow(ModifyNoteUiState())
+    val state: StateFlow<ModifyNoteUiState> = _state.asStateFlow()
+
+    private val _event = MutableSharedFlow<ModifyNoteEvent>(extraBufferCapacity = 1)
+    val event: SharedFlow<ModifyNoteEvent> = _event.asSharedFlow()
 
     private val viewsManager = ModifyNoteViewsManager()
-
-    var data: ViewData = viewsManager.getData()
+    val data: ViewData = viewsManager.getData()
 
     private var justBeenDeleted = false
     private var currentNoteId: Int = Consts.NO_ID
 
-    private var continuousUndoManager: ContinuousButtonOperationManager
-    private var continuousRedoManager: ContinuousButtonOperationManager
-
-    init{
-        this.continuousUndoManager = ContinuousButtonOperationManager(scope = viewModelScope, continuouslyAdditionCondition = data.canUndo)
-        this.continuousRedoManager = ContinuousButtonOperationManager(scope = viewModelScope, continuouslyAdditionCondition = data.canRedo)
-    }
-
-    fun setNoteId(noteId: Int) {
-        this.currentNoteId = noteId
-    }
+    private val continuousUndoManager = ContinuousButtonOperationManager(
+        scope = viewModelScope,
+        continuouslyAdditionCondition = data.canUndo
+    )
+    private val continuousRedoManager = ContinuousButtonOperationManager(
+        scope = viewModelScope,
+        continuouslyAdditionCondition = data.canRedo
+    )
 
     fun action(intention: ModifyNoteIntention) {
         viewModelScope.launch(ioDispatcher) {
             when (intention) {
-                is ModifyNoteIntention.FetchData -> fetchData(intention.searchText)
+                is ModifyNoteIntention.Init -> init(intention.noteId, intention.searchText)
                 is ModifyNoteIntention.GotFocus -> gotFocus(intention.focusView)
                 is ModifyNoteIntention.TitleChanged -> titleChanged(intention.text)
                 is ModifyNoteIntention.ContentChanged -> contentChanged(intention.text)
                 ModifyNoteIntention.SaveNote -> saveNote()
                 ModifyNoteIntention.MinimizedPressed,
                 ModifyNoteIntention.BackPressed -> backPressed()
-
-                is ModifyNoteIntention.RemoveNote -> removeNote(
-                    intention.noteId,
-                    intention.displayDialog
-                )
-
+                is ModifyNoteIntention.RemoveNote -> removeNote(intention.noteId, intention.displayDialog)
+                ModifyNoteIntention.DismissDeleteDialog -> _state.update { it.copy(showDeleteDialog = false) }
                 ModifyNoteIntention.Undo -> undo()
                 ModifyNoteIntention.UndoContinuously -> undoContinuously()
                 ModifyNoteIntention.UndoStop -> undoStop()
                 ModifyNoteIntention.Redo -> redo()
                 ModifyNoteIntention.RedoContinuously -> redoContinuously()
                 ModifyNoteIntention.RedoStop -> redoStop()
-                ModifyNoteIntention.OpenMenu -> openMenu()
+                ModifyNoteIntention.OpenMenu -> _event.emit(ModifyNoteEvent.ShowMenu)
                 ModifyNoteIntention.RevealSearch -> revealSearch()
                 ModifyNoteIntention.HideSearch -> hideSearch()
-                ModifyNoteIntention.ClearSearch -> clearSearch()
+                ModifyNoteIntention.ClearSearch -> _event.emit(ModifyNoteEvent.ClearSearch)
+                is ModifyNoteIntention.SearchActiveChanged -> data.searchActive = intention.isActive
             }
         }
+    }
+
+    private suspend fun init(noteId: Int, searchText: String) {
+        currentNoteId = noteId
+        fetchData(searchText)
     }
 
     private suspend fun titleChanged(text: String) {
-        withContext(mainDispatcher) {
-            viewsManager.title.update(text)
-        }
+        withContext(mainDispatcher) { viewsManager.title.update(text) }
     }
 
     private suspend fun contentChanged(text: String) {
-        withContext(mainDispatcher) {
-            viewsManager.content.update(text)
-        }
+        withContext(mainDispatcher) { viewsManager.content.update(text) }
     }
 
     private suspend fun fetchData(searchText: String) {
-        if (isNoteIdValid(currentNoteId)) {
-            try {
-                val note: ModifyNoteModel? = getNoteUseCase(currentNoteId)
-                if (note != null) {
-                    setData(note.title, note.content, note.updatedAt, note.createdAt)
-                    if (searchText.isNotEmpty()) {
-                        delay(150) // I used this hack to avoid rise-condition with the search bar
-                        setSearchParams(true)
-                        _state.emit(ModifyNoteState.DisplaySearchBarWithQuery(searchText))
-                    }
-                } else {
-                    _state.emit(ModifyNoteState.Error("Note not found"))
+        if (!isNoteIdValid(currentNoteId)) return
+        try {
+            val note: ModifyNoteModel? = getNoteUseCase(currentNoteId)
+            if (note != null) {
+                setData(note.title, note.content, note.updatedAt, note.createdAt)
+                if (searchText.isNotEmpty()) {
+                    delay(150) // avoid race-condition with search bar
+                    _state.update { it.copy(isSearchBarVisible = true) }
+                    _event.emit(ModifyNoteEvent.PerformSearch(searchText))
                 }
-            } catch (e: Exception) {
-                _state.emit(ModifyNoteState.Error("Failed to load note"))
+            } else {
+                _event.emit(ModifyNoteEvent.ShowMessage("Note not found"))
             }
+        } catch (e: Exception) {
+            _event.emit(ModifyNoteEvent.ShowMessage("Failed to load note"))
         }
     }
 
     private suspend fun gotFocus(focusView: ViewFocus) {
-        withContext(mainDispatcher) {
-            viewsManager.gotFocus(focusView)
-        }
+        withContext(mainDispatcher) { viewsManager.gotFocus(focusView) }
     }
 
     private suspend fun saveNote() {
-        var note: ModifyNoteModel = getModelWithCurrentData()
+        val note = getModelWithCurrentData()
         if (justBeenDeleted) {
-            L.i("saveNote - Note has just been deleted - DO NOT SAVE. Current note = $note")
+            L.i("$TAG - saveNote - note just deleted, skip. note = $note")
             return
         }
-
         try {
             val resultedNoteId = saveNoteUseCase(note)
             if (isNoteIdValid(resultedNoteId)) {
-                L.i("saveNote - save note = $note")
+                L.i("$TAG - saveNote - saved note = $note")
                 currentNoteId = resultedNoteId
                 updateData(note)
-                _state.emit(ModifyNoteState.NoteSaved)
+                _event.emit(ModifyNoteEvent.ShowMessage("Note saved successfully"))
             } else {
-                L.i("Error saving note. Latest noteId = ${currentNoteId}")
-                _state.emit(ModifyNoteState.Error("Failed to save note"))
+                L.i("$TAG - Error saving note. Latest noteId = $currentNoteId")
+                _event.emit(ModifyNoteEvent.ShowMessage("Failed to save note"))
             }
         } catch (e: Exception) {
-            L.e("Error saving note: ${e.message}")
-            _state.emit(ModifyNoteState.Error("Failed to save note"))
+            L.e("$TAG - Error saving note: ${e.message}")
+            _event.emit(ModifyNoteEvent.ShowMessage("Failed to save note"))
         }
     }
 
     private suspend fun backPressed() {
         if (hasChangedOccurred()) saveNote()
-        _state.emit(ModifyNoteState.Navigation.NavigateBack)
+        _event.emit(ModifyNoteEvent.NavigateBack)
     }
 
     private suspend fun removeNote(noteId: Int, displayDialog: Boolean) {
         if (!isNoteIdValid(noteId)) {
             justBeenDeleted = true
-            _state.emit(ModifyNoteState.Navigation.NavigateBack)
+            _event.emit(ModifyNoteEvent.NavigateBack)
             return
         }
-
         val note = getModelWithCurrentData()
-
         if (displayDialog) {
-            _state.emit(ModifyNoteState.DisplayRemoveQuestion(note))
+            _state.update { it.copy(showDeleteDialog = true) }
             return
         }
-
         val noteRemoved = removeNoteUseCase(note.id)
         if (!noteRemoved) {
-            _state.emit(ModifyNoteState.Error("Failed to remove note"))
-            L.e("Failed to remove note with id: ${note.id}")
+            L.e("$TAG - Failed to remove note with id: ${note.id}")
+            _event.emit(ModifyNoteEvent.ShowMessage("Failed to remove note"))
             return
         }
         justBeenDeleted = true
-        _state.emit(ModifyNoteState.NoteRemoved(note.title))
-        _state.emit(ModifyNoteState.Navigation.NavigateBack)
+        _state.update { it.copy(showDeleteDialog = false) }
+        val msg = if (note.title.isEmpty()) "Note removed" else "Note \"${note.title}\" removed successfully"
+        _event.emit(ModifyNoteEvent.ShowMessage(msg))
+        _event.emit(ModifyNoteEvent.NavigateBack)
     }
 
     private suspend fun undo() {
-        withContext(mainDispatcher) {
-            viewsManager.undo()
-        }
+        withContext(mainDispatcher) { viewsManager.undo() }
     }
 
     private suspend fun redo() {
-        withContext(mainDispatcher) {
-            viewsManager.redo()
-        }
+        withContext(mainDispatcher) { viewsManager.redo() }
     }
 
     private fun undoContinuously() {
-        continuousUndoManager.start {
-            viewsManager.undo()
-        }
+        continuousUndoManager.start { viewsManager.undo() }
     }
 
     private fun undoStop() {
@@ -202,38 +193,21 @@ class ModifyNoteViewModel @Inject constructor(
     }
 
     private fun redoContinuously() {
-        continuousRedoManager.start {
-            viewsManager.redo()
-        }
+        continuousRedoManager.start { viewsManager.redo() }
     }
 
     private fun redoStop() {
         continuousRedoManager.stop()
     }
 
-    private suspend fun openMenu() {
-        _state.emit(ModifyNoteState.DisplayMenu)
-    }
-
     private suspend fun revealSearch() {
-        data.isSearchBarVisible = true
-        _state.emit(ModifyNoteState.DisplaySearchBar)
-    }
-    private suspend fun hideSearch() {
-        setSearchParams(false)
-        _state.emit(ModifyNoteState.HideSearchBar)
-    }
-    private suspend fun clearSearch() {
-        setSearchActive(false)
-        _state.emit(ModifyNoteState.ClearSearch)
+        _state.update { it.copy(isSearchBarVisible = true) }
     }
 
-    private fun setSearchParams(value: Boolean) {
-        data.isSearchBarVisible = value
-        setSearchActive(value)
-    }
-    fun setSearchActive(active: Boolean) {
-        data.searchActive = active
+    private suspend fun hideSearch() {
+        _state.update { it.copy(isSearchBarVisible = false) }
+        data.searchActive = false
+        _event.emit(ModifyNoteEvent.HideSearch)
     }
 
     private fun hasChangedOccurred(): Boolean = data.isSaveEnabled.value == true
@@ -256,16 +230,10 @@ class ModifyNoteViewModel @Inject constructor(
     }
 
     private suspend fun setData(title: String, content: String, updatedAt: Long, createdAt: Long) {
-        withContext(mainDispatcher) {
-            viewsManager.set(title, content, updatedAt, createdAt)
-        }
+        withContext(mainDispatcher) { viewsManager.set(title, content, updatedAt, createdAt) }
     }
-
-    fun isSearchActive(): Boolean = data.searchActive
 
     companion object {
         private const val TAG = "ModifyNoteViewModel"
     }
 }
-
-

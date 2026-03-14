@@ -1,43 +1,43 @@
 package com.example.securenotes.shared.search.ui
 
-import android.app.Application
-import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.MutableLiveData
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.securenotes.core.di.IODispatcher
 import com.example.securenotes.core.utils.L
-import com.example.securenotes.shared.search.domain.model.SearchDialogNoteModel
 import com.example.securenotes.shared.search.domain.usecase.SearchNotesUseCase
 import com.example.securenotes.shared.search.ui.state.SearchDialogIntention
 import com.example.securenotes.shared.search.ui.state.SearchDialogState
+import com.example.securenotes.shared.search.ui.state.SearchEvent
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
-class SearchDialogViewModel  @Inject constructor(
-    application: Application,
+class SearchDialogViewModel @Inject constructor(
     @IODispatcher private val ioDispatcher: CoroutineDispatcher,
     private val searchNotesUseCase: SearchNotesUseCase
-) : AndroidViewModel(application) {
-    var state: SharedFlow<SearchDialogState> = MutableSharedFlow()
-    private var _state: MutableSharedFlow<SearchDialogState> = state as MutableSharedFlow<SearchDialogState>
+) : ViewModel() {
 
+    private val _state = MutableStateFlow<SearchDialogState>(SearchDialogState.Idle)
+    val state: StateFlow<SearchDialogState> = _state.asStateFlow()
+
+    private val _event = MutableSharedFlow<SearchEvent>(extraBufferCapacity = 1)
+    val event: SharedFlow<SearchEvent> = _event.asSharedFlow()
+
+    private var searchQuery = ""
     private var hasSearchResult = false
-
-    val searchText = object : MutableLiveData<String>("") {
-        override fun setValue(value: String?) {
-            super.setValue(value)
-            hasSearchText()
-        }
-    }
 
     fun action(intention: SearchDialogIntention) {
         viewModelScope.launch(ioDispatcher) {
             when (intention) {
+                is SearchDialogIntention.TextChanged -> textChanged(intention.query)
                 is SearchDialogIntention.NoteClicked -> noteClicked(intention.note)
                 SearchDialogIntention.ClearSearch -> clearSearch()
                 SearchDialogIntention.Search -> search()
@@ -46,49 +46,45 @@ class SearchDialogViewModel  @Inject constructor(
         }
     }
 
-    private fun clearSearch() {
-        hasSearchResult = false
-        searchText.postValue("")
+    private fun textChanged(query: String) {
+        searchQuery = query
+        if (query.isEmpty()) {
+            hasSearchResult = false
+            _state.value = SearchDialogState.Idle
+        }
     }
 
-    private fun hasSearchText() {
-        L.i("$TAG - hasSearchText: ${searchText.value}")
-        viewModelScope.launch(ioDispatcher) {
-            val text = searchText.value!!
-            _state.emit(SearchDialogState.ToggleSearchButtons(text.isNotEmpty()))
-            if (text.isEmpty()) {
-                _state.emit(SearchDialogState.DisplayNotes(emptyList<SearchDialogNoteModel>()))
-            }
-        }
+    private fun clearSearch() {
+        searchQuery = ""
+        hasSearchResult = false
+        _state.value = SearchDialogState.Idle
     }
 
     private suspend fun search() {
         hasSearchResult = false
-        if (searchText.value!!.isEmpty()) {
-            _state.emit(SearchDialogState.DisplayMessage.SearchEmpty)
+        if (searchQuery.isEmpty()) {
+            _event.emit(SearchEvent.ShowMessage("Please enter a search text"))
             return
         }
-        val notes: List<SearchDialogNoteModel> = searchNotesUseCase(searchText.value!!)
+        L.i("$TAG - search: $searchQuery")
+        val notes = searchNotesUseCase(searchQuery)
         if (notes.isEmpty()) {
-            _state.emit(SearchDialogState.DisplayMessage.NoResults)
+            _event.emit(SearchEvent.ShowMessage("No results found"))
         } else {
             hasSearchResult = true
-            _state.emit(SearchDialogState.DisplayNotes(notes))
+            _state.value = SearchDialogState.DisplayNotes(notes)
         }
     }
 
     private suspend fun refreshSearch() {
-        if (hasSearchResult) {
-            search()
-        }
+        if (hasSearchResult) search()
     }
 
-    private suspend fun noteClicked(model: SearchDialogNoteModel) {
-        _state.emit(SearchDialogState.Navigation.NavigateToModifyNote(model.id, searchText.value!!))
+    private suspend fun noteClicked(model: com.example.securenotes.shared.search.domain.model.SearchDialogNoteModel) {
+        _event.emit(SearchEvent.NavigateToModifyNote(model.id, searchQuery))
     }
 
     companion object {
         private const val TAG = "SearchDialogViewModel"
     }
-
 }
