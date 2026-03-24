@@ -5,4 +5,5 @@ import kotlinx.coroutines.flow.Flow
 
 interface MainNoteRepository {
     fun getNotes(): Flow<List<MainNote>>
+    suspend fun reorderNotes(noteIds: List<Int>)
 }

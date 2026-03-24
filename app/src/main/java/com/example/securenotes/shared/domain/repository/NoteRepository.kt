@@ -11,4 +11,5 @@ interface NoteRepository {
     suspend fun updateNote(noteModel: NoteModel): Int
     suspend fun deleteNote(id: Int): Int
     suspend fun searchNotes(query: String): List<NoteModel>
+    suspend fun reorderNotes(noteIds: List<Int>)
 }

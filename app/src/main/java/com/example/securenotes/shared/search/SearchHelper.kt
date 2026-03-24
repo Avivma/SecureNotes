@@ -1,7 +1,6 @@
 package com.example.securenotes.shared.search
 
 import android.text.Spannable
-import android.text.SpannableString
 import android.text.style.BackgroundColorSpan
 import android.widget.EditText
 import androidx.core.content.ContextCompat
@@ -58,11 +57,8 @@ class SearchHelper (
     }
 
     fun clearSearch() {
-        val originalTitle = titleEditText.text?.toString() ?: ""
-        val originalContent = contentEditText.text?.toString() ?: ""
-
-        titleEditText.setText(originalTitle)
-        contentEditText.setText(originalContent)
+        removeAllHighlights(titleEditText)
+        removeAllHighlights(contentEditText)
 
         matchPositions = emptyList()
         currentMatchIndex = 0
@@ -108,28 +104,32 @@ class SearchHelper (
     }
 
     private fun highlightMatches(editText: EditText, text: String, query: String, offset: Int = 0) {
-        val spannable = SpannableString(text)
-        val regex = Regex(Regex.escape(query), RegexOption.IGNORE_CASE)
+        val editable = editText.text ?: return
+        removeAllHighlights(editText)
 
+        val regex = Regex(Regex.escape(query), RegexOption.IGNORE_CASE)
         regex.findAll(text).forEach { match ->
             val globalMatch = TextMatch(match.range.first + offset, match.range.last + offset + 1)
             val isCurrent = globalMatch == matchPositions.getOrNull(currentMatchIndex)
 
             val highlightColor = if (isCurrent)
-                ContextCompat.getColor(context, R.color.search_current_match_highlight) // highlighted current
+                ContextCompat.getColor(context, R.color.search_current_match_highlight)
             else
-                ContextCompat.getColor(context, R.color.search_other_match_highlight) // other matches
+                ContextCompat.getColor(context, R.color.search_other_match_highlight)
 
-            spannable.setSpan(
+            editable.setSpan(
                 BackgroundColorSpan(highlightColor),
                 match.range.first,
                 match.range.last + 1,
                 Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
             )
         }
+    }
 
-        editText.setText(spannable)
-        editText.clearFocus() // remove cursor
+    private fun removeAllHighlights(editText: EditText) {
+        val editable = editText.text ?: return
+        editable.getSpans(0, editable.length, BackgroundColorSpan::class.java)
+            .forEach { editable.removeSpan(it) }
     }
 
     private fun findAllMatches(text: String, query: String, offset: Int = 0): List<TextMatch> {

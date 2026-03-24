@@ -28,7 +28,9 @@ class NoteRepositoryImp @Inject constructor(
 
     override suspend fun insertNote(noteModel: NoteModel): Long {
         val note = NoteModelConverter.domainToDb(noteModel)
-        return noteDao.insertNote(note)
+        val newId = noteDao.insertNote(note)
+        noteDao.updateSortOrder(newId.toInt(), newId.toInt())
+        return newId
     }
 
     override suspend fun updateNote(noteModel: NoteModel): Int {
@@ -48,5 +50,11 @@ class NoteRepositoryImp @Inject constructor(
         val notes: List<NoteEntity> = noteDao.searchNotes(query)
         if (notes.isEmpty()) return emptyList()
         return notes.map {NoteModelConverter.dbToDomain(it)}
+    }
+
+    override suspend fun reorderNotes(noteIds: List<Int>) {
+        noteIds.forEachIndexed { index, id ->
+            noteDao.updateSortOrder(id, index)
+        }
     }
 }

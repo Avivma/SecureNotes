@@ -16,4 +16,8 @@ class MainNotesRepositoryImp @Inject constructor(
             notes -> notes.map { MainNoteConverter.commonToMain(it)}
         }
     }
+
+    override suspend fun reorderNotes(noteIds: List<Int>) {
+        noteRepository.reorderNotes(noteIds)
+    }
 }

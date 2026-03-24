@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.securenotes.core.di.IODispatcher
 import com.example.securenotes.core.utils.L
 import com.example.securenotes.features.main.domain.usecase.ObserveNotesUseCase
+import com.example.securenotes.features.main.domain.usecase.ReorderNotesUseCase
 import com.example.securenotes.features.main.ui.model.UiNote
 import com.example.securenotes.features.main.ui.model.UiNoteConverter
 import com.example.securenotes.features.main.ui.state.MainEvent
@@ -28,7 +29,8 @@ import javax.inject.Inject
 class MainViewModel @Inject constructor(
     @IODispatcher private val ioDispatcher: CoroutineDispatcher,
     private val observeNotesUseCase: ObserveNotesUseCase,
-    private val removeNoteUseCase: RemoveNoteUseCase
+    private val removeNoteUseCase: RemoveNoteUseCase,
+    private val reorderNotesUseCase: ReorderNotesUseCase
 ) : ViewModel() {
 
     private val _state = MutableStateFlow<MainState>(MainState.Loading)
@@ -55,6 +57,7 @@ class MainViewModel @Inject constructor(
                 is MainIntention.EditNote -> _event.emit(MainEvent.NavigateToModifyNote(intention.note.id))
                 is MainIntention.RemoveNote -> removeNote(intention.note, intention.displayDialog)
                 MainIntention.OpenSearch -> _event.emit(MainEvent.NavigateToSearch)
+                is MainIntention.Reorder -> reorderNotesUseCase(intention.noteIds)
             }
         }
     }

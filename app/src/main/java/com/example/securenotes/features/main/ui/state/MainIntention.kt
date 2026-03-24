@@ -7,4 +7,5 @@ sealed class MainIntention {
     data class EditNote(val note: UiNote) : MainIntention()
     data class RemoveNote(val note: UiNote, val displayDialog: Boolean = false) : MainIntention()
     object OpenSearch : MainIntention()
+    data class Reorder(val noteIds: List<Int>) : MainIntention()
 }
