@@ -1,8 +1,9 @@
-package com.example.securenotes.features.modifynote.ui.compose.screens
+package com.example.securenotes.features.modifynote.ui.components
 
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -13,6 +14,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -21,9 +23,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.unit.dp
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.MutableLiveData
 import com.example.securenotes.R
 import com.example.securenotes.features.modifynote.ui.utils.ModifyNoteViewsManager.ViewData
@@ -50,7 +51,7 @@ fun BottomBarSection(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 8.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         // Undo button — press triggers continuous undo, release stops it
         IconButton(
@@ -62,14 +63,14 @@ fun BottomBarSection(
                         onUndo()
                         tryAwaitRelease()
                         onUndoStop()
-                    }
+                    },
                 )
             },
-            onClick = {}
+            onClick = {},
         ) {
             Icon(
                 painter = painterResource(id = R.drawable.ic_undo),
-                contentDescription = "Undo"
+                contentDescription = "Undo",
             )
         }
 
@@ -83,14 +84,14 @@ fun BottomBarSection(
                         onRedo()
                         tryAwaitRelease()
                         onRedoStop()
-                    }
+                    },
                 )
             },
-            onClick = {}
+            onClick = {},
         ) {
             Icon(
                 painter = painterResource(id = R.drawable.ic_redo),
-                contentDescription = "Redo"
+                contentDescription = "Redo",
             )
         }
 
@@ -98,21 +99,21 @@ fun BottomBarSection(
         IconButton(enabled = isSaveEnabled, onClick = onSave) {
             Icon(
                 painter = painterResource(id = R.drawable.ic_save),
-                contentDescription = "Save"
+                contentDescription = "Save",
             )
         }
 
         // Spacer to push menu to the right
-        androidx.compose.foundation.layout.Spacer(modifier = Modifier.weight(1f))
+        Spacer(modifier = Modifier.weight(1f))
 
         // Menu button + dropdown
-        androidx.compose.foundation.layout.Box {
+        Box {
             IconButton(onClick = onMenuClick) {
                 Icon(Icons.Default.MoreVert, contentDescription = "More options")
             }
             DropdownMenu(
                 expanded = showMenu,
-                onDismissRequest = onMenuDismissed
+                onDismissRequest = onMenuDismissed,
             ) {
                 DropdownMenuItem(
                     text = { Text("Search") },
@@ -120,7 +121,7 @@ fun BottomBarSection(
                     onClick = {
                         onMenuDismissed()
                         onRevealSearch()
-                    }
+                    },
                 )
                 DropdownMenuItem(
                     text = { Text("Delete") },
@@ -128,7 +129,7 @@ fun BottomBarSection(
                     onClick = {
                         onMenuDismissed()
                         onDelete()
-                    }
+                    },
                 )
             }
         }
@@ -138,7 +139,7 @@ fun BottomBarSection(
 private fun previewViewData(
     canUndo: Boolean = false,
     canRedo: Boolean = false,
-    isSaveEnabled: Boolean = false
+    isSaveEnabled: Boolean = false,
 ) = ViewData(
     title = MutableLiveData(""),
     content = MutableLiveData(""),

@@ -1,4 +1,4 @@
-package com.example.securenotes.features.modifynote.ui.compose.screens
+package com.example.securenotes.features.modifynote.ui.components
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,18 +22,18 @@ fun TimeBarSection(viewData: ViewData) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .padding(horizontal = 16.dp, vertical = 4.dp),
     ) {
         if (modified.isNotEmpty()) {
             Text(
                 text = "Modified: $modified",
-                style = MaterialTheme.typography.bodySmall
+                style = MaterialTheme.typography.bodySmall,
             )
         }
         if (created.isNotEmpty()) {
             Text(
                 text = "Created: $created",
-                style = MaterialTheme.typography.bodySmall
+                style = MaterialTheme.typography.bodySmall,
             )
         }
     }
@@ -52,7 +52,7 @@ private fun TimeBarPreview() {
                 canRedo = MutableLiveData(false),
                 modified = MutableLiveData("14.3.26, 10:30"),
                 created = MutableLiveData("1.1.26, 9:00"),
-            )
+            ),
         )
     }
 }

@@ -1,4 +1,4 @@
-package com.example.securenotes.features.modifynote.ui.compose.screens
+package com.example.securenotes.features.modifynote.ui.components
 
 import android.graphics.Typeface
 import android.util.TypedValue
@@ -90,7 +90,7 @@ fun NoteEditorSection(
                     onTitleEditTextReady(this)
                 }
             },
-            update = {}
+            update = {},
         )
 
         // Content field (LinedEditText)
@@ -114,7 +114,7 @@ fun NoteEditorSection(
                     onContentEditTextReady(this)
                 }
             },
-            update = {}
+            update = {},
         )
     }
 }

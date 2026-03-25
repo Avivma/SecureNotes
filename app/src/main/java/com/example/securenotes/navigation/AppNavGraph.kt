@@ -7,8 +7,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
 import com.example.securenotes.features.biometric.ui.compose.BiometricScreen
-import com.example.securenotes.features.main.ui.compose.MainScreen
-import com.example.securenotes.features.modifynote.ui.compose.screens.ModifyNoteScreen
+import com.example.securenotes.features.main.ui.screen.MainScreen
+import com.example.securenotes.features.modifynote.ui.screen.ModifyNoteScreen
 import com.example.securenotes.shared.search.ui.compose.SearchScreen
 import com.example.securenotes.shared.utils.Consts
 import kotlinx.serialization.Serializable
@@ -20,11 +20,9 @@ fun AppNavGraph(navController: NavHostController) {
         composable<ScreensRoute.Biometric> {
             BiometricScreen(viewModel = hiltViewModel())
         }
-
         composable<ScreensRoute.Main> {
             MainScreen(viewModel = hiltViewModel())
         }
-
         composable<ScreensRoute.ModifyNote> { backStackEntry ->
             val route = backStackEntry.toRoute<ScreensRoute.ModifyNote>()
             ModifyNoteScreen(
@@ -33,7 +31,6 @@ fun AppNavGraph(navController: NavHostController) {
                 searchText = route.searchText,
             )
         }
-
         composable<ScreensRoute.Search> {
             SearchScreen(viewModel = hiltViewModel())
         }
@@ -44,16 +41,13 @@ fun AppNavGraph(navController: NavHostController) {
 sealed class ScreensRoute {
     @Serializable
     data object Biometric : ScreensRoute()
-
     @Serializable
     data object Main : ScreensRoute()
-
     @Serializable
     data class ModifyNote(
         val noteId: Int = Consts.NO_ID,
         val searchText: String = ""
     ) : ScreensRoute()
-
     @Serializable
     data object Search : ScreensRoute()
 }
