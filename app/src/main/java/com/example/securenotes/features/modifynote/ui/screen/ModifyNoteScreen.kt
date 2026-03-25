@@ -15,10 +15,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.paint
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
+import androidx.core.content.ContextCompat
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -215,13 +215,17 @@ private fun DisplayModifyNoteScreen(
     showSearchNav: Boolean,
     actions: ModifyNoteActions,
 ) {
+    val context = LocalContext.current
+    val bgDrawable = remember { ContextCompat.getDrawable(context, R.drawable.bg_notebook_dark) }
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .paint(
-                painter = painterResource(id = R.drawable.bg_notebook_dark),
-                contentScale = ContentScale.FillBounds,
-            )
+            .drawBehind {
+                bgDrawable?.let {
+                    it.setBounds(0, 0, size.width.toInt(), size.height.toInt())
+                    it.draw(drawContext.canvas.nativeCanvas)
+                }
+            }
             .padding(top = 16.dp)
             .imePadding(),
     ) {
