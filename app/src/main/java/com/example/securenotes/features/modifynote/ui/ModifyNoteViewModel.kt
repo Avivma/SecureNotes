@@ -71,7 +71,7 @@ class ModifyNoteViewModel @Inject constructor(
                 is ModifyNoteIntention.TitleChanged -> titleChanged(intention.text)
                 is ModifyNoteIntention.ContentChanged -> contentChanged(intention.text)
                 ModifyNoteIntention.SaveNote -> saveNote()
-                ModifyNoteIntention.MinimizedPressed,
+                ModifyNoteIntention.MinimizedPressed -> { if (hasChangedOccurred()) saveNote() }
                 ModifyNoteIntention.BackPressed -> backPressed()
                 is ModifyNoteIntention.RemoveNote -> removeNote(intention.noteId, intention.displayDialog)
                 ModifyNoteIntention.DismissDeleteDialog -> _state.update { it.copy(showDeleteDialog = false) }

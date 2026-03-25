@@ -2,6 +2,7 @@ package com.example.securenotes.features.modifynote.ui.components
 
 import android.graphics.Typeface
 import android.util.TypedValue
+import android.view.ViewGroup
 import android.widget.EditText
 import androidx.appcompat.widget.AppCompatEditText
 import androidx.compose.runtime.Composable
@@ -18,6 +19,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.widget.addTextChangedListener
 import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import com.example.securenotes.features.modifynote.ui.utils.ModifyNoteViewsManager.ViewData
 import com.example.securenotes.shared.widgets.LinedEditText
 
@@ -67,8 +69,13 @@ fun NoteEditorSection(
     Column(modifier = modifier) {
         // Title field
         AndroidView(
+            modifier = Modifier.fillMaxWidth(),
             factory = { ctx ->
                 AppCompatEditText(ctx).apply {
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                    )
                     hint = "Title"
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
                     setTypeface(typeface, Typeface.BOLD)
@@ -95,9 +102,13 @@ fun NoteEditorSection(
 
         // Content field (LinedEditText)
         AndroidView(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.fillMaxWidth().weight(1f),
             factory = { ctx ->
                 LinedEditText(ctx, null).apply {
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                    )
                     hint = "Note content..."
                     setTextColor(AndroidColor.WHITE)
                     setHintTextColor(0x88FFFFFF.toInt())
