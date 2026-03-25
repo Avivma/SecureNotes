@@ -1,11 +1,14 @@
 package com.example.securenotes.features.recent.ui.screen
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -41,24 +44,26 @@ fun RecentScreen(
         }
     }
 
-    when (val s = state) {
-        RecentState.Loading -> CircularLoader()
-        is RecentState.Display -> {
-            RecentNotesList(
-                notes = s.notes,
-                onEditNote = { viewModel.action(RecentIntention.EditNote(it)) },
-                onDeleteNote = { viewModel.action(RecentIntention.RemoveNote(it, displayDialog = true)) },
-                onToggleFavorite = { viewModel.action(RecentIntention.ToggleFavorite(it)) },
-            )
+    Box(modifier = Modifier.fillMaxSize()) {
+        when (val concreteState = state) {
+            RecentState.Loading -> CircularLoader()
+            is RecentState.Display -> {
+                RecentNotesList(
+                    notes = concreteState.notes,
+                    onEditNote = { viewModel.action(RecentIntention.EditNote(it)) },
+                    onDeleteNote = { viewModel.action(RecentIntention.RemoveNote(it, displayDialog = true)) },
+                    onToggleFavorite = { viewModel.action(RecentIntention.ToggleFavorite(it)) },
+                )
+            }
         }
-    }
 
-    ModalsView(
-        noteToDelete = noteToDelete,
-        onConfirmDelete = {
-            noteToDelete?.let { note -> viewModel.action(RecentIntention.RemoveNote(note)) }
-            noteToDelete = null
-        },
-        onDismissDelete = { noteToDelete = null },
-    )
+        ModalsView(
+            noteToDelete = noteToDelete,
+            onConfirmDelete = {
+                noteToDelete?.let { note -> viewModel.action(RecentIntention.RemoveNote(note)) }
+                noteToDelete = null
+            },
+            onDismissDelete = { noteToDelete = null },
+        )
+    }
 }

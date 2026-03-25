@@ -17,8 +17,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.example.securenotes.R
 import com.example.securenotes.shared.ui.model.UiNote
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -28,6 +30,8 @@ fun NoteCard(
     onClick: () -> Unit,
     onDeleteClick: () -> Unit,
     onFavoriteClick: () -> Unit,
+    showDragHandle: Boolean = false,
+    dragHandleModifier: Modifier = Modifier,
 ) {
     Card(
         modifier = Modifier
@@ -38,9 +42,17 @@ fun NoteCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(start = if (showDragHandle) 0.dp else 12.dp, top = 12.dp, end = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (showDragHandle) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_drag_handle),
+                    contentDescription = "Reorder",
+                    tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
+                    modifier = dragHandleModifier.padding(start = 4.dp, end = 4.dp),
+                )
+            }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = note.title.ifEmpty { "(untitled)" },
@@ -78,15 +90,16 @@ private fun NoteCardPreview() {
     }
 }
 
-@Preview(showBackground = true, name = "Note card – favorite")
+@Preview(showBackground = true, name = "Note card – with drag handle")
 @Composable
-private fun NoteCardFavoritePreview() {
+private fun NoteCardDragHandlePreview() {
     MaterialTheme {
         NoteCard(
             note = UiNote(1, "Shopping list", "Milk, eggs", 0L, "14.3.26, 10:30", "14.3.26", isFavorite = true),
             onClick = {},
             onDeleteClick = {},
             onFavoriteClick = {},
+            showDragHandle = true,
         )
     }
 }

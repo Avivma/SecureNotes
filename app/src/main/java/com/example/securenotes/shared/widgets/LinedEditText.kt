@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.util.AttributeSet
 import android.util.TypedValue
+import android.view.Gravity
 import androidx.appcompat.widget.AppCompatEditText
 import androidx.core.graphics.toColorInt
 import kotlin.math.roundToInt
@@ -25,6 +26,7 @@ class LinedEditText(context: Context, attrs: AttributeSet?) : AppCompatEditText(
         setLineSpacing(0f, 1f)
         lineHeight = exactLineHeightPx
         setBackgroundColor(Color.TRANSPARENT)
+        gravity = Gravity.TOP or Gravity.START
     }
 
     override fun onDraw(canvas: Canvas) {

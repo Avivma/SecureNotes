@@ -1,11 +1,14 @@
 package com.example.securenotes.features.allnotes.ui.screen
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -42,31 +45,33 @@ fun AllNotesScreen(
         }
     }
 
-    when (val s = state) {
-        AllNotesState.Loading -> CircularLoader()
-        is AllNotesState.Display -> {
-            if (s.favoriteNotes.isEmpty() && s.regularNotes.isEmpty()) {
-                EmptyNotesView()
-            } else {
-                DraggableNoteList(
-                    favoriteNotes = s.favoriteNotes,
-                    regularNotes = s.regularNotes,
-                    onReorderFavorites = { viewModel.action(AllNotesIntention.ReorderFavorites(it)) },
-                    onReorderRegular = { viewModel.action(AllNotesIntention.ReorderRegular(it)) },
-                    onEditNote = { viewModel.action(AllNotesIntention.EditNote(it)) },
-                    onDeleteNote = { viewModel.action(AllNotesIntention.RemoveNote(it, displayDialog = true)) },
-                    onToggleFavorite = { viewModel.action(AllNotesIntention.ToggleFavorite(it)) },
-                )
+    Box(modifier = Modifier.fillMaxSize()) {
+        when (val s = state) {
+            AllNotesState.Loading -> CircularLoader()
+            is AllNotesState.Display -> {
+                if (s.favoriteNotes.isEmpty() && s.regularNotes.isEmpty()) {
+                    EmptyNotesView()
+                } else {
+                    DraggableNoteList(
+                        favoriteNotes = s.favoriteNotes,
+                        regularNotes = s.regularNotes,
+                        onReorderFavorites = { viewModel.action(AllNotesIntention.ReorderFavorites(it)) },
+                        onReorderRegular = { viewModel.action(AllNotesIntention.ReorderRegular(it)) },
+                        onEditNote = { viewModel.action(AllNotesIntention.EditNote(it)) },
+                        onDeleteNote = { viewModel.action(AllNotesIntention.RemoveNote(it, displayDialog = true)) },
+                        onToggleFavorite = { viewModel.action(AllNotesIntention.ToggleFavorite(it)) },
+                    )
+                }
             }
         }
-    }
 
-    ModalsView(
-        noteToDelete = noteToDelete,
-        onConfirmDelete = {
-            noteToDelete?.let { note -> viewModel.action(AllNotesIntention.RemoveNote(note)) }
-            noteToDelete = null
-        },
-        onDismissDelete = { noteToDelete = null },
-    )
+        ModalsView(
+            noteToDelete = noteToDelete,
+            onConfirmDelete = {
+                noteToDelete?.let { note -> viewModel.action(AllNotesIntention.RemoveNote(note)) }
+                noteToDelete = null
+            },
+            onDismissDelete = { noteToDelete = null },
+        )
+    }
 }
