@@ -14,6 +14,8 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -47,6 +50,7 @@ fun BottomBarSection(
     val canUndo by viewData.canUndo.observeAsState(false)
     val canRedo by viewData.canRedo.observeAsState(false)
 
+    CompositionLocalProvider(LocalContentColor provides Color.White) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -134,6 +138,7 @@ fun BottomBarSection(
             }
         }
     }
+    } // CompositionLocalProvider
 }
 
 private fun previewViewData(

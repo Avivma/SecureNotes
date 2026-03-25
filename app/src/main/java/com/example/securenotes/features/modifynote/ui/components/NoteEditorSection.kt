@@ -5,6 +5,9 @@ import android.util.TypedValue
 import android.view.ViewGroup
 import android.widget.EditText
 import androidx.appcompat.widget.AppCompatEditText
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Divider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -15,11 +18,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.widget.addTextChangedListener
 import android.graphics.Color as AndroidColor
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import com.example.securenotes.features.modifynote.ui.utils.ModifyNoteViewsManager.ViewData
 import com.example.securenotes.shared.widgets.LinedEditText
 
@@ -98,6 +100,11 @@ fun NoteEditorSection(
                 }
             },
             update = {},
+        )
+
+        Divider(
+            thickness = 1.dp,
+            color = Color.White.copy(alpha = 0.3f),
         )
 
         // Content field (LinedEditText)

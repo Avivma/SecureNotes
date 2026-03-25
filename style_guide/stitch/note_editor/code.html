@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          colors: {
+            "surface-tint": "#cdbdff",
+            "primary": "#cdbdff",
+            "secondary-container": "#0231de",
+            "on-primary-fixed": "#20005f",
+            "primary-fixed": "#e8deff",
+            "secondary": "#bbc3ff",
+            "surface-bright": "#37374d",
+            "on-surface": "#e2e0fc",
+            "inverse-surface": "#e2e0fc",
+            "on-surface-variant": "#c9c4d5",
+            "surface-container-highest": "#333348",
+            "secondary-fixed": "#dee0ff",
+            "error": "#ffb4ab",
+            "on-tertiary-fixed": "#001f24",
+            "tertiary": "#00_daf3",
+            "tertiary": "#00daf3",
+            "on-tertiary-fixed-variant": "#004f58",
+            "primary-fixed-dim": "#cdbdff",
+            "surface": "#111125",
+            "outline-variant": "#474553",
+            "tertiary-container": "#003b43",
+            "tertiary-fixed": "#9cf0ff",
+            "surface-container-lowest": "#0c0c1f",
+            "inverse-on-surface": "#2f2e43",
+            "surface-dim": "#111125",
+            "on-primary": "#370096",
+            "tertiary-fixed-dim": "#00daf3",
+            "on-secondary-container": "#b1bbff",
+            "on-error-container": "#ffdad6",
+            "primary-container": "#3b00a1",
+            "on-secondary-fixed": "#000f5d",
+            "on-primary-fixed-variant": "#4f00d0",
+            "error-container": "#93000a",
+            "inverse-primary": "#6833ea",
+            "surface-container-high": "#28283d",
+            "surface-variant": "#333348",
+            "surface-container": "#1e1e32",
+            "on-error": "#690005",
+            "on-secondary-fixed-variant": "#002ccd",
+            "background": "#111125",
+            "on-secondary": "#001d93",
+            "on-tertiary-container": "#00adc1",
+            "on-primary-container": "#a68bff",
+            "secondary-fixed-dim": "#bbc3ff",
+            "on-tertiary": "#00363d",
+            "on-background": "#e2e0fc",
+            "outline": "#928f9e",
+            "surface-container-low": "#1a1a2e"
+          },
+          fontFamily: {
+            "headline": ["Manrope"],
+            "body": ["Manrope"],
+            "label": ["Inter"]
+          },
+          borderRadius: {"DEFAULT": "0.125rem", "lg": "0.25rem", "xl": "0.5rem", "full": "0.75rem"},
+        },
+      },
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+    }
+    .hide-scrollbar::-webkit-scrollbar { display: none; }
+    .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-surface text-on-surface font-body selection:bg-primary/30">
+<!-- TopAppBar Execution -->
+<header class="fixed top-0 w-full z-50 bg-[#111125]/70 backdrop-blur-xl shadow-[0_8px_32px_rgba(79,0,208,0.08)]">
+<div class="flex items-center justify-between px-6 h-16 w-full">
+<div class="flex items-center gap-4">
+<button class="text-[#cdbdff] hover:bg-[#28283d] transition-colors p-2 rounded-full active:scale-95 duration-200">
+<span class="material-symbols-outlined">arrow_back</span>
+</button>
+<span class="text-xl font-bold tracking-tighter text-[#cdbdff] font-headline">Nocturnal Notes</span>
+</div>
+<div class="flex items-center gap-2">
+<button class="text-[#928f9e] hover:bg-[#28283d] transition-colors p-2 rounded-full active:scale-95 duration-200">
+<span class="material-symbols-outlined">undo</span>
+</button>
+<button class="text-[#928f9e] hover:bg-[#28283d] transition-colors p-2 rounded-full active:scale-95 duration-200">
+<span class="material-symbols-outlined">redo</span>
+</button>
+<div class="w-px h-6 bg-outline-variant/20 mx-2"></div>
+<button class="text-[#cdbdff] hover:bg-[#28283d] transition-colors p-2 rounded-full active:scale-95 duration-200">
+<span class="material-symbols-outlined">more_vert</span>
+</button>
+</div>
+</div>
+</header>
+<main class="pt-24 pb-32 px-6 md:px-12 lg:px-24 max-w-5xl mx-auto min-h-screen">
+<!-- Meta Info & Tags -->
+<div class="flex flex-wrap items-center justify-between gap-4 mb-8">
+<div class="flex items-center gap-3">
+<span class="px-3 py-1 rounded-full bg-surface-container-high text-tertiary text-[10px] font-label font-bold uppercase tracking-widest border border-tertiary/10">Creative Draft</span>
+<span class="text-outline font-label text-xs tracking-wide">Last modified: 2 hours ago</span>
+</div>
+<div class="flex -space-x-2">
+<div class="w-8 h-8 rounded-full border-2 border-surface bg-primary-container flex items-center justify-center text-[10px] font-bold text-on-primary-container shadow-lg">JD</div>
+<div class="w-8 h-8 rounded-full border-2 border-surface bg-surface-container-highest flex items-center justify-center text-[10px] font-bold text-on-surface-variant shadow-lg">+2</div>
+</div>
+</div>
+<!-- Title Section -->
+<div class="mb-12">
+<textarea class="w-full bg-transparent border-none focus:ring-0 p-0 text-4xl md:text-5xl font-headline font-extrabold tracking-tight text-on-surface placeholder:text-surface-variant resize-none h-auto overflow-hidden" placeholder="Enter note title..." rows="1">The Architecture of Midnight Silence</textarea>
+</div>
+<!-- Editor Canvas -->
+<div class="relative group">
+<!-- Zen Blade Active Indicator (Positioned for first paragraph) -->
+<div class="absolute -left-6 top-1.5 w-1 h-6 bg-tertiary rounded-full shadow-[0_0_12px_rgba(0,218,243,0.4)]"></div>
+<div class="space-y-8 font-body text-lg leading-relaxed text-on-surface/90">
+<p class="relative">
+          In the deep hours of the night, when the city's pulse slows to a rhythmic hum, the mind finds its most fertile ground. There is a specific quality to the silence that arrives after 2 AM—not an absence of sound, but a heavy, velvet atmosphere that absorbs distraction and amplifies intent. 
+        </p>
+<p class="text-on-surface-variant italic border-l-2 border-outline-variant/30 pl-6 py-2">
+          "The nocturnal editor does not merely cut; they distill. In the violet shadows, every word carries the weight of a whispered secret."
+        </p>
+<p>
+          We must consider the interplay between digital luminescence and intellectual focus. Standard interfaces attack the eye with clinical brilliance. Our workspace, however, mirrors the depth of an obsidian pool. It is a canvas of deep indigo (#111125), designed to let the vibrant clarity of thought emerge without the friction of eye strain.
+        </p>
+<div class="grid grid-cols-1 md:grid-cols-2 gap-6 my-10">
+<div class="rounded-xl overflow-hidden aspect-video relative shadow-2xl group/img">
+<img class="w-full h-full object-cover transition-transform duration-700 group-hover/img:scale-110" data-alt="abstract nebula with deep violet and indigo gases swirled with soft cyan light particles in deep space" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBIKsToQLnvress6p1yg7tBeKuiU1sIsiPiDfuItjCVKFxJV5QtmTXQNulYrDVHqnwAB6wXjatiVOvhcLd9_cnOhoD7lupxrc5K1ncdcu-_mgRlv7yHI_vyVL0JCgiyks5lWP-KlVkPninJvL43D3eM1fAbewbgAewNbHRPy83kNGFwU5iC-5K_QH07QPTq0VIwVHNnhNpua2dit9qHbcB3v1x562srqD0uNhi-JR6-2tWkBYXhf8R40xcYYLw9LW5zO_sOqpp8PJM"/>
+<div class="absolute inset-0 bg-gradient-to-t from-surface via-transparent to-transparent opacity-60"></div>
+</div>
+<div class="bg-surface-container p-8 rounded-xl border-l-4 border-primary shadow-xl">
+<h4 class="text-primary font-headline font-bold mb-4">Core Principles</h4>
+<ul class="space-y-3 font-label text-sm text-on-surface-variant">
+<li class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[18px] text-tertiary">check_circle</span>
+                Tonal Depth over Flat Shadows
+              </li>
+<li class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[18px] text-tertiary">check_circle</span>
+                Asymmetric Balance
+              </li>
+<li class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[18px] text-tertiary">check_circle</span>
+                Editorial Authority
+              </li>
+</ul>
+</div>
+</div>
+<p>
+          As we move forward with this draft, remember that white space—or rather, "indigo space"—is as much a tool as the text itself. Let the concepts float. Let the user breathe.
+        </p>
+</div>
+</div>
+<!-- Floating Action Toolbar (Editor Contextual) -->
+<div class="fixed bottom-12 left-1/2 -translate-x-1/2 bg-surface-container-highest/80 backdrop-blur-2xl px-6 py-3 rounded-full flex items-center gap-6 shadow-[0_32px_64px_rgba(0,0,0,0.5)] border border-outline-variant/10">
+<button class="text-on-surface-variant hover:text-primary transition-colors flex items-center gap-2 font-label text-xs font-semibold">
+<span class="material-symbols-outlined text-[20px]">format_bold</span>
+<span class="hidden sm:inline">Bold</span>
+</button>
+<button class="text-on-surface-variant hover:text-primary transition-colors flex items-center gap-2 font-label text-xs font-semibold">
+<span class="material-symbols-outlined text-[20px]">format_italic</span>
+<span class="hidden sm:inline">Italic</span>
+</button>
+<button class="text-on-surface-variant hover:text-primary transition-colors flex items-center gap-2 font-label text-xs font-semibold">
+<span class="material-symbols-outlined text-[20px]">link</span>
+<span class="hidden sm:inline">Link</span>
+</button>
+<div class="w-px h-4 bg-outline-variant/30"></div>
+<button class="text-on-surface-variant hover:text-primary transition-colors flex items-center gap-2 font-label text-xs font-semibold">
+<span class="material-symbols-outlined text-[20px]">list</span>
+</button>
+<button class="bg-gradient-to-br from-primary to-inverse-primary p-2 rounded-full shadow-[0_0_20px_rgba(104,51,234,0.4)] active:scale-90 transition-transform">
+<span class="material-symbols-outlined text-on-primary-fixed">add</span>
+</button>
+</div>
+</main>
+<!-- Navigation Suppression Logic: User is in a focused editor task (transactional/task-focused), so global shells are hidden per instructions -->
+</body></html>

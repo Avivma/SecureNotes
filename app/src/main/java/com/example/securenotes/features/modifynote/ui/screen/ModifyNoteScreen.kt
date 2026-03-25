@@ -2,6 +2,7 @@ package com.example.securenotes.features.modifynote.ui.screen
 
 import android.widget.EditText
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
@@ -17,10 +18,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.core.content.ContextCompat
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -28,7 +27,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.securenotes.R
 import com.example.securenotes.features.modifynote.ui.ModifyNoteViewModel
 import com.example.securenotes.features.modifynote.ui.components.BottomBarSection
 import com.example.securenotes.features.modifynote.ui.components.ModalsView
@@ -217,17 +215,10 @@ private fun DisplayModifyNoteScreen(
     showSearchNav: Boolean,
     actions: ModifyNoteActions,
 ) {
-    val context = LocalContext.current
-    val bgDrawable = remember { ContextCompat.getDrawable(context, R.drawable.bg_notebook_dark) }
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .drawBehind {
-                bgDrawable?.let {
-                    it.setBounds(0, 0, size.width.toInt(), size.height.toInt())
-                    it.draw(drawContext.canvas.nativeCanvas)
-                }
-            }
+            .background(Color(0xFF444455))
             .statusBarsPadding()
             .navigationBarsPadding()
             .padding(top = 16.dp)
