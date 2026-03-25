@@ -15,6 +15,7 @@ import com.example.securenotes.features.modifynote.ui.utils.ContinuousButtonOper
 import com.example.securenotes.features.modifynote.ui.utils.ModifyNoteViewsManager
 import com.example.securenotes.features.modifynote.ui.utils.ModifyNoteViewsManager.ViewData
 import com.example.securenotes.features.modifynote.ui.utils.ModifyNoteViewsManager.ViewFocus
+import com.example.securenotes.shared.domain.usecase.RecordNoteOpenedUseCase
 import com.example.securenotes.shared.removenote.domain.usecase.RemoveNoteUseCase
 import com.example.securenotes.shared.utils.Consts
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -37,7 +38,8 @@ class ModifyNoteViewModel @Inject constructor(
     @MainDispatcher private val mainDispatcher: CoroutineDispatcher,
     private val saveNoteUseCase: SaveNoteUseCase,
     private val removeNoteUseCase: RemoveNoteUseCase,
-    private val getNoteUseCase: GetNoteUseCase
+    private val getNoteUseCase: GetNoteUseCase,
+    private val recordNoteOpenedUseCase: RecordNoteOpenedUseCase,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ModifyNoteUiState())
@@ -90,6 +92,7 @@ class ModifyNoteViewModel @Inject constructor(
 
     private suspend fun init(noteId: Int, searchText: String) {
         currentNoteId = noteId
+        if (isNoteIdValid(noteId)) recordNoteOpenedUseCase(noteId)
         fetchData(searchText)
     }
 

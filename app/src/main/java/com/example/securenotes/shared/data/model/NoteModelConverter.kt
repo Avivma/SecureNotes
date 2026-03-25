@@ -20,7 +20,8 @@ object NoteModelConverter {
             title = dbNote.title,
             content = dbNote.content,
             updatedAt = dbNote.lastModified,
-            creationTime = dbNote.createdAt
+            creationTime = dbNote.createdAt,
+            isFavorite = dbNote.isFavorite,
         )
     }
 }

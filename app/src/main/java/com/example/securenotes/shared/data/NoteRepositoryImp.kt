@@ -12,8 +12,13 @@ import javax.inject.Inject
 class NoteRepositoryImp @Inject constructor(
     private val noteDao: NoteDao
 ) : NoteRepository {
+
     override fun getNotesStream(): Flow<List<NoteModel>> {
         return noteDao.getNotesStream().map { notes -> notes.map(NoteModelConverter::dbToDomain) }
+    }
+
+    override fun getRecentNotesStream(): Flow<List<NoteModel>> {
+        return noteDao.getRecentNotesStream().map { notes -> notes.map(NoteModelConverter::dbToDomain) }
     }
 
     override suspend fun getNotes(): List<NoteModel> {
@@ -38,7 +43,7 @@ class NoteRepositoryImp @Inject constructor(
             id = noteModel.id,
             title = noteModel.title,
             content = noteModel.content,
-            lastModified = noteModel.updatedAt
+            lastModified = noteModel.updatedAt,
         )
     }
 
@@ -49,12 +54,22 @@ class NoteRepositoryImp @Inject constructor(
     override suspend fun searchNotes(query: String): List<NoteModel> {
         val notes: List<NoteEntity> = noteDao.searchNotes(query)
         if (notes.isEmpty()) return emptyList()
-        return notes.map {NoteModelConverter.dbToDomain(it)}
+        return notes.map { NoteModelConverter.dbToDomain(it) }
     }
 
     override suspend fun reorderNotes(noteIds: List<Int>) {
         noteIds.forEachIndexed { index, id ->
             noteDao.updateSortOrder(id, index)
         }
+    }
+
+    override suspend fun updateIsFavorite(noteId: Int, isFavorite: Boolean) {
+        val notesInTargetSection = noteDao.getNotesByFavoriteStatus(isFavorite)
+        val newSortOrder = notesInTargetSection.size
+        noteDao.updateIsFavoriteAndSortOrder(noteId, isFavorite, newSortOrder)
+    }
+
+    override suspend fun recordNoteOpened(noteId: Int) {
+        noteDao.updateLastOpenedAt(noteId, System.currentTimeMillis())
     }
 }

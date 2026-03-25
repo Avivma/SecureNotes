@@ -10,11 +10,14 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface NoteDao {
 
-    @Query("SELECT * FROM notes ORDER BY sortOrder ASC")
+    @Query("SELECT * FROM notes ORDER BY isFavorite DESC, sortOrder ASC")
     fun getNotesStream(): Flow<List<NoteEntity>>
 
-    @Query("SELECT * FROM $NOTE_TABLE_NAME ORDER BY sortOrder ASC")
+    @Query("SELECT * FROM $NOTE_TABLE_NAME ORDER BY isFavorite DESC, sortOrder ASC")
     suspend fun getNotes(): List<NoteEntity>
+
+    @Query("SELECT * FROM notes WHERE lastOpenedAt > 0 ORDER BY lastOpenedAt DESC LIMIT 5")
+    fun getRecentNotesStream(): Flow<List<NoteEntity>>
 
     @Query("SELECT * FROM $NOTE_TABLE_NAME WHERE id = :noteId")
     suspend fun getNote(noteId: Int): NoteEntity?
@@ -24,7 +27,7 @@ interface NoteDao {
 
     @Query(
         """
-        UPDATE notes 
+        UPDATE notes
         SET title = :title,
             content = :content,
             lastModified = :lastModified
@@ -38,6 +41,15 @@ interface NoteDao {
 
     @Query("UPDATE $NOTE_TABLE_NAME SET sortOrder = :sortOrder WHERE id = :id")
     suspend fun updateSortOrder(id: Int, sortOrder: Int)
+
+    @Query("UPDATE $NOTE_TABLE_NAME SET isFavorite = :isFavorite, sortOrder = :sortOrder WHERE id = :id")
+    suspend fun updateIsFavoriteAndSortOrder(id: Int, isFavorite: Boolean, sortOrder: Int)
+
+    @Query("UPDATE $NOTE_TABLE_NAME SET lastOpenedAt = :timestamp WHERE id = :id")
+    suspend fun updateLastOpenedAt(id: Int, timestamp: Long)
+
+    @Query("SELECT * FROM $NOTE_TABLE_NAME WHERE isFavorite = :isFavorite ORDER BY sortOrder ASC")
+    suspend fun getNotesByFavoriteStatus(isFavorite: Boolean): List<NoteEntity>
 
     @Query("SELECT * FROM notes WHERE title LIKE '%' || :query || '%' OR content LIKE '%' || :query || '%' ORDER BY lastModified DESC")
     suspend fun searchNotes(query: String): List<NoteEntity>

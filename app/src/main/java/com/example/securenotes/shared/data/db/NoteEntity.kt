@@ -15,5 +15,7 @@ data class NoteEntity(
     // SHOULD NOT BE MODIFIED
     val createdAt: Long = System.currentTimeMillis(),
 
-    val sortOrder: Int = 0
+    val sortOrder: Int = 0,
+    val isFavorite: Boolean = false,
+    val lastOpenedAt: Long = 0L,
 )

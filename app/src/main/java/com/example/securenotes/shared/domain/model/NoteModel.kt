@@ -5,5 +5,6 @@ data class NoteModel (
     val title: String,
     val content: String,
     val updatedAt: Long,
-    val creationTime: Long
+    val creationTime: Long,
+    val isFavorite: Boolean = false,
 )

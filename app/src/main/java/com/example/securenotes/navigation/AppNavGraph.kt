@@ -7,7 +7,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
 import com.example.securenotes.features.biometric.ui.compose.BiometricScreen
-import com.example.securenotes.features.main.ui.screen.MainScreen
+import com.example.securenotes.features.home.ui.screen.HomeScreen
 import com.example.securenotes.features.modifynote.ui.screen.ModifyNoteScreen
 import com.example.securenotes.shared.search.ui.compose.SearchScreen
 import com.example.securenotes.shared.utils.Consts
@@ -21,7 +21,7 @@ fun AppNavGraph(navController: NavHostController) {
             BiometricScreen(viewModel = hiltViewModel())
         }
         composable<ScreensRoute.Main> {
-            MainScreen(viewModel = hiltViewModel())
+            HomeScreen()
         }
         composable<ScreensRoute.ModifyNote> { backStackEntry ->
             val route = backStackEntry.toRoute<ScreensRoute.ModifyNote>()

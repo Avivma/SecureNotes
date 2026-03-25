@@ -33,7 +33,7 @@ object DatabaseModule {
             context,
             NoteDatabase::class.java,
             SPKeys.DATABASE_NAME
-        ).addMigrations(NoteDatabase.MIGRATION_1_2)
+        ).addMigrations(NoteDatabase.MIGRATION_1_2, NoteDatabase.MIGRATION_2_3)
         .addCallback(object : RoomDatabase.Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) {
                 super.onCreate(db)
