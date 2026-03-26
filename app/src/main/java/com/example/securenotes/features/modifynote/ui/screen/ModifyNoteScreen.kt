@@ -158,6 +158,12 @@ fun ModifyNoteScreen(
     val isSearchVisible = state.isSearchBarVisible
     val focusManager = LocalFocusManager.current
 
+    // Disables all EditTexts so they can't capture focus during exit animation
+    fun disableEditTexts() {
+        titleEditTextRef?.isFocusableInTouchMode = false
+        contentEditTextRef?.isFocusableInTouchMode = false
+    }
+
     BackHandler {
         if (isSearchVisible) {
             viewModel.action(ModifyNoteIntention.HideSearch)
@@ -165,6 +171,7 @@ fun ModifyNoteScreen(
             val imm = context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
             val view = (context as? android.app.Activity)?.currentFocus
             if (view != null) imm.hideSoftInputFromWindow(view.windowToken, 0)
+            disableEditTexts()
             viewModel.action(ModifyNoteIntention.BackPressed)
         }
     }
@@ -181,6 +188,7 @@ fun ModifyNoteScreen(
                 val imm = context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
                 val view = (context as? android.app.Activity)?.currentFocus
                 if (view != null) imm.hideSoftInputFromWindow(view.windowToken, 0)
+                disableEditTexts()
                 viewModel.action(ModifyNoteIntention.BackPressed)
             },
             onUndo = { viewModel.action(ModifyNoteIntention.UndoContinuously) },
