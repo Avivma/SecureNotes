@@ -3,7 +3,6 @@ package com.example.securenotes.features.modifynote.ui.screen
 import android.widget.EditText
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,14 +13,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -40,10 +38,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -52,7 +48,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.securenotes.R
 import com.example.securenotes.features.modifynote.ui.ModifyNoteViewModel
 import com.example.securenotes.features.modifynote.ui.components.ModalsView
 import com.example.securenotes.features.modifynote.ui.components.NoteEditorSection
@@ -270,8 +265,6 @@ private fun DisplayModifyNoteScreen(
     initialSearchQuery: String,
     actions: ModifyNoteActions,
 ) {
-    val canUndo by viewData.canUndo.observeAsState(false)
-    val canRedo by viewData.canRedo.observeAsState(false)
     val isSaveEnabled by viewData.isSaveEnabled.observeAsState(false)
     val modifiedText by viewData.modified.observeAsState("")
     val createdText by viewData.created.observeAsState("")
@@ -285,7 +278,7 @@ private fun DisplayModifyNoteScreen(
             .navigationBarsPadding()
             .imePadding(),
     ) {
-        // Top app bar: back, title, undo/redo, save, menu
+        // Top app bar: back, title, menu
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -304,54 +297,6 @@ private fun DisplayModifyNoteScreen(
             )
             Spacer(Modifier.weight(1f))
 
-            // Undo
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .pointerInput(canUndo) {
-                        if (!canUndo) return@pointerInput
-                        detectTapGestures(
-                            onPress = {
-                                actions.onUndo()
-                                tryAwaitRelease()
-                                actions.onUndoStop()
-                            },
-                        )
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_undo),
-                    contentDescription = "Undo",
-                    tint = if (canUndo) Nocturne.onSurfaceVariant else Nocturne.outline.copy(alpha = 0.3f),
-                )
-            }
-
-            // Redo
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .pointerInput(canRedo) {
-                        if (!canRedo) return@pointerInput
-                        detectTapGestures(
-                            onPress = {
-                                actions.onRedo()
-                                tryAwaitRelease()
-                                actions.onRedoStop()
-                            },
-                        )
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_redo),
-                    contentDescription = "Redo",
-                    tint = if (canRedo) Nocturne.onSurfaceVariant else Nocturne.outline.copy(alpha = 0.3f),
-                )
-            }
-
-            Spacer(Modifier.width(2.dp))
-
             // Menu
             Box {
                 IconButton(onClick = actions.onMenuClick) {
@@ -361,6 +306,14 @@ private fun DisplayModifyNoteScreen(
                     expanded = showMenu,
                     onDismissRequest = onMenuDismissed,
                 ) {
+                    DropdownMenuItem(
+                        text = { Text("Search") },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                        onClick = {
+                            onMenuDismissed()
+                            actions.onRevealSearch()
+                        },
+                    )
                     DropdownMenuItem(
                         text = { Text("Delete") },
                         leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
@@ -384,8 +337,10 @@ private fun DisplayModifyNoteScreen(
         // Meta info + search/save icons
         TimeBarSection(
             viewData = viewData,
-            isSearchVisible = state.isSearchBarVisible,
-            onRevealSearch = actions.onRevealSearch,
+            onUndo = actions.onUndo,
+            onUndoStop = actions.onUndoStop,
+            onRedo = actions.onRedo,
+            onRedoStop = actions.onRedoStop,
             onSave = actions.onSave,
         )
 
