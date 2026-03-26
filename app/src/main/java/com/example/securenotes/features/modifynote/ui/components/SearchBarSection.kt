@@ -34,8 +34,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 
-private val lightColor = Color.White
-private val dimColor = Color.White.copy(alpha = 0.5f)
+private val lightColor = Color(0xFFE2E0FC) // Nocturne.onSurface
+private val dimColor = Color(0xFFC9C4D5).copy(alpha = 0.5f) // Nocturne.onSurfaceVariant
 
 @Composable
 fun SearchBarSection(

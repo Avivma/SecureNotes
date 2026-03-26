@@ -1,14 +1,18 @@
 package com.example.securenotes.shared.ui.components
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.Card
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -16,89 +20,107 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.securenotes.R
 import com.example.securenotes.shared.ui.model.UiNote
+import com.example.securenotes.shared.ui.theme.Nocturne
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NoteCard(
     note: UiNote,
     onClick: () -> Unit,
-    onDeleteClick: () -> Unit,
     onFavoriteClick: () -> Unit,
+    isFavoriteSection: Boolean = false,
     showDragHandle: Boolean = false,
     dragHandleModifier: Modifier = Modifier,
 ) {
-    Card(
+    val bgColor = if (isFavoriteSection) Nocturne.surfaceContainer else Nocturne.surfaceContainerLow
+
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        onClick = onClick,
+            .padding(horizontal = 20.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(bgColor)
+            .clickable(onClick = onClick)
+            .padding(20.dp),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = if (showDragHandle) 0.dp else 12.dp, top = 12.dp, end = 12.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Top,
         ) {
             if (showDragHandle) {
                 Icon(
                     painter = painterResource(R.drawable.ic_drag_handle),
                     contentDescription = "Reorder",
-                    tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
-                    modifier = dragHandleModifier.padding(start = 4.dp, end = 4.dp),
+                    tint = Nocturne.outline.copy(alpha = 0.4f),
+                    modifier = dragHandleModifier
+                        .padding(end = 12.dp)
+                        .size(20.dp)
+                        .align(Alignment.CenterVertically),
                 )
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = note.title.ifEmpty { "(untitled)" },
-                    style = MaterialTheme.typography.titleMedium,
+                    color = Nocturne.onSurface,
+                    fontSize = 17.sp,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    maxLines = 2,
                 )
-                Text(
-                    text = note.lastModifiedTextShort,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-            IconButton(onClick = onFavoriteClick) {
-                Icon(
-                    imageVector = Icons.Default.Star,
-                    contentDescription = if (note.isFavorite) "Remove from favorites" else "Add to favorites",
-                    tint = if (note.isFavorite) Color(0xFFFFB300) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f),
-                )
-            }
-            IconButton(onClick = onDeleteClick) {
-                Icon(Icons.Default.Delete, contentDescription = "Delete note")
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = note.lastModifiedTextShort,
+                        color = Nocturne.outline,
+                        fontSize = 12.sp,
+                    )
+                    // Star at bottom-right, aligned with date
+                    Spacer(Modifier.weight(1f))
+                    IconButton(
+                        onClick = onFavoriteClick,
+                        modifier = Modifier.size(28.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Star,
+                            contentDescription = if (note.isFavorite) "Remove from favorites" else "Add to favorites",
+                            tint = if (note.isFavorite) Nocturne.tertiary else Nocturne.tertiary.copy(alpha = 0.25f),
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
             }
         }
     }
 }
 
-@Preview(showBackground = true, name = "Note card – not favorite")
+@Preview(showBackground = true, backgroundColor = 0xFF111125, name = "Note card – favorite")
 @Composable
-private fun NoteCardPreview() {
+private fun NoteCardFavoritePreview() {
     MaterialTheme {
         NoteCard(
-            note = UiNote(1, "Shopping list", "Milk, eggs", 0L, "14.3.26, 10:30", "14.3.26", isFavorite = false),
+            note = UiNote(1, "Manifesto for Midnight Creativity", "", 0L, "Updated 2 hours ago", "2h ago", isFavorite = true),
             onClick = {},
-            onDeleteClick = {},
             onFavoriteClick = {},
+            isFavoriteSection = true,
+            showDragHandle = true,
         )
     }
 }
 
-@Preview(showBackground = true, name = "Note card – with drag handle")
+@Preview(showBackground = true, backgroundColor = 0xFF111125, name = "Note card – regular")
 @Composable
-private fun NoteCardDragHandlePreview() {
+private fun NoteCardRegularPreview() {
     MaterialTheme {
         NoteCard(
-            note = UiNote(1, "Shopping list", "Milk, eggs", 0L, "14.3.26, 10:30", "14.3.26", isFavorite = true),
+            note = UiNote(2, "Weekly Sync Meeting Notes", "", 0L, "Oct 24", "Oct 24"),
             onClick = {},
-            onDeleteClick = {},
             onFavoriteClick = {},
+            isFavoriteSection = false,
             showDragHandle = true,
         )
     }

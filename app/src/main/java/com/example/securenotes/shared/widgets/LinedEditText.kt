@@ -13,7 +13,7 @@ import kotlin.math.roundToInt
 
 class LinedEditText(context: Context, attrs: AttributeSet?) : AppCompatEditText(context, attrs) {
     private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = "#445566".toColorInt()
+        color = "#28283D".toColorInt() // Nocturne surfaceContainerHigh
         strokeWidth = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 1f, resources.displayMetrics)
     }
     private val exactLineHeightPx = TypedValue.applyDimension(

@@ -1,7 +1,10 @@
 package com.example.securenotes.features.allnotes.ui.components
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -17,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.example.securenotes.shared.ui.components.NoteCard
 import com.example.securenotes.shared.ui.model.UiNote
@@ -24,6 +28,7 @@ import kotlin.math.roundToInt
 
 private enum class DragSection { FAVORITES, REGULAR }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun DraggableNoteList(
     favoriteNotes: List<UiNote>,
@@ -31,7 +36,6 @@ fun DraggableNoteList(
     onReorderFavorites: (List<Int>) -> Unit,
     onReorderRegular: (List<Int>) -> Unit,
     onEditNote: (UiNote) -> Unit,
-    onDeleteNote: (UiNote) -> Unit,
     onToggleFavorite: (UiNote) -> Unit,
 ) {
     val favItems = remember { favoriteNotes.toMutableStateList() }
@@ -42,7 +46,6 @@ fun DraggableNoteList(
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
     var itemHeightPx by remember { mutableFloatStateOf(1f) }
 
-    // Sync from external state only when NOT dragging
     LaunchedEffect(favoriteNotes) {
         if (draggingId == null) {
             favItems.clear()
@@ -98,9 +101,13 @@ fun DraggableNoteList(
             }
     }
 
-    LazyColumn(Modifier.fillMaxSize()) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(0.dp),
+    ) {
         if (favItems.isNotEmpty()) {
-            item(key = "header_favorites") { SectionHeader("Favorites") }
+            item(key = "header_favorites") { SectionHeader("Favorites", isFavorites = true) }
             items(favItems, key = { "fav_${it.id}" }) { note ->
                 val isDragging = draggingId == note.id
                 Box(
@@ -108,12 +115,13 @@ fun DraggableNoteList(
                         .zIndex(if (isDragging) 1f else 0f)
                         .graphicsLayer { translationY = if (isDragging) dragOffsetY else 0f }
                         .onSizeChanged { size -> if (size.height > 0) itemHeightPx = size.height.toFloat() }
+                        .animateItemPlacement()
                 ) {
                     NoteCard(
                         note = note,
                         onClick = { if (draggingId == null) onEditNote(note) },
-                        onDeleteClick = { onDeleteNote(note) },
                         onFavoriteClick = { onToggleFavorite(note) },
+                        isFavoriteSection = true,
                         showDragHandle = true,
                         dragHandleModifier = handleDragModifier(note, DragSection.FAVORITES),
                     )
@@ -121,7 +129,7 @@ fun DraggableNoteList(
             }
         }
 
-        item(key = "header_all") { SectionHeader("All Notes") }
+        item(key = "header_others") { SectionHeader("Others") }
         items(regItems, key = { "reg_${it.id}" }) { note ->
             val isDragging = draggingId == note.id
             Box(
@@ -129,12 +137,13 @@ fun DraggableNoteList(
                     .zIndex(if (isDragging) 1f else 0f)
                     .graphicsLayer { translationY = if (isDragging) dragOffsetY else 0f }
                     .onSizeChanged { size -> if (size.height > 0) itemHeightPx = size.height.toFloat() }
+                    .animateItemPlacement()
             ) {
                 NoteCard(
                     note = note,
                     onClick = { if (draggingId == null) onEditNote(note) },
-                    onDeleteClick = { onDeleteNote(note) },
                     onFavoriteClick = { onToggleFavorite(note) },
+                    isFavoriteSection = false,
                     showDragHandle = true,
                     dragHandleModifier = handleDragModifier(note, DragSection.REGULAR),
                 )

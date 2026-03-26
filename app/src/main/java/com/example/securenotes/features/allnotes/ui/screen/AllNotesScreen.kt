@@ -1,15 +1,33 @@
 package com.example.securenotes.features.allnotes.ui.screen
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.securenotes.features.allnotes.ui.AllNotesViewModel
@@ -24,6 +42,7 @@ import com.example.securenotes.shared.ui.components.ModalsView
 import com.example.securenotes.shared.ui.locals.LocalNavigationViewModel
 import com.example.securenotes.shared.ui.messagehandler.ToastHandler
 import com.example.securenotes.shared.ui.model.UiNote
+import com.example.securenotes.shared.ui.theme.Nocturne
 import kotlinx.coroutines.flow.collectLatest
 
 @Composable
@@ -34,6 +53,8 @@ fun AllNotesScreen(
     val context = LocalContext.current
     val navigationViewModel = LocalNavigationViewModel.current
     var noteToDelete by remember { mutableStateOf<UiNote?>(null) }
+    var selectedNotes by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    val isSelectionMode = selectedNotes.isNotEmpty()
 
     LaunchedEffect(Unit) {
         viewModel.event.collectLatest { event ->
@@ -57,10 +78,60 @@ fun AllNotesScreen(
                         regularNotes = s.regularNotes,
                         onReorderFavorites = { viewModel.action(AllNotesIntention.ReorderFavorites(it)) },
                         onReorderRegular = { viewModel.action(AllNotesIntention.ReorderRegular(it)) },
-                        onEditNote = { viewModel.action(AllNotesIntention.EditNote(it)) },
-                        onDeleteNote = { viewModel.action(AllNotesIntention.RemoveNote(it, displayDialog = true)) },
+                        onEditNote = { note ->
+                            if (isSelectionMode) {
+                                selectedNotes = if (note.id in selectedNotes) {
+                                    selectedNotes - note.id
+                                } else {
+                                    selectedNotes + note.id
+                                }
+                            } else {
+                                viewModel.action(AllNotesIntention.EditNote(note))
+                            }
+                        },
                         onToggleFavorite = { viewModel.action(AllNotesIntention.ToggleFavorite(it)) },
                     )
+                }
+            }
+        }
+
+        // Multi-select delete bar
+        AnimatedVisibility(
+            visible = isSelectionMode,
+            enter = slideInVertically { -it },
+            exit = slideOutVertically { -it },
+            modifier = Modifier.align(Alignment.TopCenter),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Nocturne.surfaceContainerHighest)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = { selectedNotes = emptySet() }) {
+                    Icon(Icons.Default.Close, contentDescription = "Cancel", tint = Nocturne.onSurface)
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "${selectedNotes.size} selected",
+                    color = Nocturne.onSurface,
+                    fontSize = 16.sp,
+                )
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = {
+                    val allNotes = (state as? AllNotesState.Display)?.let { s ->
+                        s.favoriteNotes + s.regularNotes
+                    } ?: emptyList()
+                    val notesToRemove = allNotes.filter { it.id in selectedNotes }
+                    if (notesToRemove.size == 1) {
+                        noteToDelete = notesToRemove.first()
+                    } else {
+                        notesToRemove.forEach { viewModel.action(AllNotesIntention.RemoveNote(it, displayDialog = true)) }
+                    }
+                    selectedNotes = emptySet()
+                }) {
+                    Icon(Icons.Default.Delete, contentDescription = "Delete selected", tint = Nocturne.error)
                 }
             }
         }

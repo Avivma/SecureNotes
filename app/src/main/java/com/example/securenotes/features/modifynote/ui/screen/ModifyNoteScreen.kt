@@ -3,32 +3,52 @@ package com.example.securenotes.features.modifynote.ui.screen
 import android.widget.EditText
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.securenotes.R
 import com.example.securenotes.features.modifynote.ui.ModifyNoteViewModel
-import com.example.securenotes.features.modifynote.ui.components.BottomBarSection
 import com.example.securenotes.features.modifynote.ui.components.ModalsView
 import com.example.securenotes.features.modifynote.ui.components.NoteEditorSection
 import com.example.securenotes.features.modifynote.ui.components.SearchBarSection
@@ -42,9 +62,11 @@ import com.example.securenotes.navigation.Navigation
 import com.example.securenotes.shared.search.SearchHelper
 import com.example.securenotes.shared.ui.locals.LocalNavigationViewModel
 import com.example.securenotes.shared.ui.messagehandler.ToastHandler
+import com.example.securenotes.shared.ui.theme.Nocturne
 import kotlinx.coroutines.flow.collectLatest
 
 data class ModifyNoteActions(
+    val onBack: () -> Unit,
     val onUndo: () -> Unit,
     val onUndoStop: () -> Unit,
     val onRedo: () -> Unit,
@@ -137,6 +159,7 @@ fun ModifyNoteScreen(
         searchMatchText = searchMatchText,
         showSearchNav = showSearchNav,
         actions = ModifyNoteActions(
+            onBack = { viewModel.action(ModifyNoteIntention.BackPressed) },
             onUndo = { viewModel.action(ModifyNoteIntention.UndoContinuously) },
             onUndoStop = { viewModel.action(ModifyNoteIntention.UndoStop) },
             onRedo = { viewModel.action(ModifyNoteIntention.RedoContinuously) },
@@ -215,15 +238,125 @@ private fun DisplayModifyNoteScreen(
     showSearchNav: Boolean,
     actions: ModifyNoteActions,
 ) {
+    val canUndo by viewData.canUndo.observeAsState(false)
+    val canRedo by viewData.canRedo.observeAsState(false)
+    val isSaveEnabled by viewData.isSaveEnabled.observeAsState(false)
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF444455))
+            .background(Nocturne.surface)
             .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(top = 16.dp)
             .imePadding(),
     ) {
+        // Top app bar: back, title, undo/redo, save, menu
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = actions.onBack) {
+                Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Nocturne.primary)
+            }
+            Text(
+                text = "Nocturnal Notes",
+                color = Nocturne.primary,
+                fontSize = 18.sp,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                letterSpacing = (-0.5).sp,
+            )
+            Spacer(Modifier.weight(1f))
+
+            // Undo
+            IconButton(
+                enabled = canUndo,
+                modifier = Modifier.pointerInput(canUndo) {
+                    if (!canUndo) return@pointerInput
+                    detectTapGestures(
+                        onPress = {
+                            actions.onUndo()
+                            tryAwaitRelease()
+                            actions.onUndoStop()
+                        },
+                    )
+                },
+                onClick = {},
+            ) {
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_undo),
+                    contentDescription = "Undo",
+                    tint = if (canUndo) Nocturne.onSurfaceVariant else Nocturne.outline.copy(alpha = 0.3f),
+                )
+            }
+
+            // Redo
+            IconButton(
+                enabled = canRedo,
+                modifier = Modifier.pointerInput(canRedo) {
+                    if (!canRedo) return@pointerInput
+                    detectTapGestures(
+                        onPress = {
+                            actions.onRedo()
+                            tryAwaitRelease()
+                            actions.onRedoStop()
+                        },
+                    )
+                },
+                onClick = {},
+            ) {
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_redo),
+                    contentDescription = "Redo",
+                    tint = if (canRedo) Nocturne.onSurfaceVariant else Nocturne.outline.copy(alpha = 0.3f),
+                )
+            }
+
+            Spacer(Modifier.width(2.dp))
+
+            // Menu
+            Box {
+                IconButton(onClick = actions.onMenuClick) {
+                    Icon(Icons.Default.MoreVert, contentDescription = "More options", tint = Nocturne.primary)
+                }
+                DropdownMenu(
+                    expanded = showMenu,
+                    onDismissRequest = onMenuDismissed,
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Save") },
+                        leadingIcon = { Icon(painterResource(R.drawable.ic_save), contentDescription = null) },
+                        enabled = isSaveEnabled,
+                        onClick = {
+                            onMenuDismissed()
+                            actions.onSave()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Search") },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                        onClick = {
+                            onMenuDismissed()
+                            actions.onRevealSearch()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Delete") },
+                        leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
+                        onClick = {
+                            onMenuDismissed()
+                            actions.onDelete()
+                        },
+                    )
+                }
+            }
+        }
+
+        // Meta info
+        TimeBarSection(viewData = viewData)
+
+        // Search bar (when visible)
         if (state.isSearchBarVisible) {
             SearchBarSection(
                 searchMatchText = searchMatchText,
@@ -236,10 +369,11 @@ private fun DisplayModifyNoteScreen(
             )
         }
 
+        // Editor
         NoteEditorSection(
             modifier = Modifier
                 .weight(1f)
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = 20.dp),
             viewData = viewData,
             onTitleChanged = actions.onTitleChanged,
             onContentChanged = actions.onContentChanged,
@@ -248,37 +382,21 @@ private fun DisplayModifyNoteScreen(
             onTitleEditTextReady = actions.onTitleEditTextReady,
             onContentEditTextReady = actions.onContentEditTextReady,
         )
-
-        TimeBarSection(viewData = viewData)
-
-        BottomBarSection(
-            viewData = viewData,
-            showMenu = showMenu,
-            onMenuDismissed = onMenuDismissed,
-            onSave = actions.onSave,
-            onUndo = actions.onUndo,
-            onUndoStop = actions.onUndoStop,
-            onRedo = actions.onRedo,
-            onRedoStop = actions.onRedoStop,
-            onMenuClick = actions.onMenuClick,
-            onRevealSearch = actions.onRevealSearch,
-            onDelete = actions.onDelete,
-        )
     }
 }
 
 private fun previewViewData() = ViewData(
-    title = MutableLiveData("My note title"),
-    content = MutableLiveData("Some content here..."),
+    title = MutableLiveData("The Architecture of Midnight Silence"),
+    content = MutableLiveData("In the deep hours of the night..."),
     isSaveEnabled = MutableLiveData(true),
     canUndo = MutableLiveData(true),
     canRedo = MutableLiveData(false),
-    modified = MutableLiveData("14.3.26, 10:30"),
+    modified = MutableLiveData("2 hours ago"),
     created = MutableLiveData("1.1.26, 9:00"),
 )
 
 private val noopActions = ModifyNoteActions(
-    onUndo = {}, onUndoStop = {}, onRedo = {}, onRedoStop = {},
+    onBack = {}, onUndo = {}, onUndoStop = {}, onRedo = {}, onRedoStop = {},
     onSave = {}, onMenuClick = {}, onSearch = {}, onSearchNext = {},
     onSearchPrev = {}, onCancelSearch = {}, onClearSearch = {},
     onRevealSearch = {}, onDelete = {},
@@ -298,22 +416,6 @@ private fun DisplayModifyNoteEditorPreview() {
             onMenuDismissed = {},
             searchMatchText = "",
             showSearchNav = false,
-            actions = noopActions,
-        )
-    }
-}
-
-@Preview(showBackground = true, name = "Modify note – search bar open")
-@Composable
-private fun DisplayModifyNoteSearchOpenPreview() {
-    MaterialTheme {
-        DisplayModifyNoteScreen(
-            viewData = previewViewData(),
-            state = ModifyNoteUiState(isSearchBarVisible = true),
-            showMenu = false,
-            onMenuDismissed = {},
-            searchMatchText = "2/4",
-            showSearchNav = true,
             actions = noopActions,
         )
     }

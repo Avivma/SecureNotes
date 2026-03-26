@@ -6,8 +6,9 @@ import android.view.ViewGroup
 import android.widget.EditText
 import androidx.appcompat.widget.AppCompatEditText
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Divider
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -16,14 +17,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.widget.addTextChangedListener
-import android.graphics.Color as AndroidColor
 import com.example.securenotes.features.modifynote.ui.utils.ModifyNoteViewsManager.ViewData
+import com.example.securenotes.shared.ui.theme.Nocturne
 import com.example.securenotes.shared.widgets.LinedEditText
+
+private val onSurfaceArgb = android.graphics.Color.rgb(0xE2, 0xE0, 0xFC) // Nocturne.onSurface
+private val onSurface90Argb = android.graphics.Color.argb(0xE6, 0xE2, 0xE0, 0xFC) // 90% opacity
+private val hintArgb = android.graphics.Color.argb(0x66, 0xC9, 0xC4, 0xD5) // Nocturne.onSurfaceVariant 40%
 
 @Composable
 fun NoteEditorSection(
@@ -39,15 +42,12 @@ fun NoteEditorSection(
     val titleFromVm by viewData.title.observeAsState("")
     val contentFromVm by viewData.content.observeAsState("")
 
-    // Track whether a text change came from the ViewModel (undo/redo or initial load),
-    // so we can avoid sending it back as a "user typed" event.
     var suppressTitleUpdate by remember { mutableStateOf(false) }
     var suppressContentUpdate by remember { mutableStateOf(false) }
 
     val titleViewRef = remember { mutableStateOf<AppCompatEditText?>(null) }
     val contentViewRef = remember { mutableStateOf<LinedEditText?>(null) }
 
-    // Push ViewModel-side changes into the AndroidViews (undo/redo, initial load)
     LaunchedEffect(titleFromVm) {
         val view = titleViewRef.value ?: return@LaunchedEffect
         if (view.text.toString() != titleFromVm) {
@@ -69,7 +69,7 @@ fun NoteEditorSection(
     }
 
     Column(modifier = modifier) {
-        // Title field
+        // Title field — large, bold
         AndroidView(
             modifier = Modifier.fillMaxWidth(),
             factory = { ctx ->
@@ -78,12 +78,12 @@ fun NoteEditorSection(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT,
                     )
-                    hint = "Title"
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+                    hint = "Enter note title..."
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 28f)
                     setTypeface(typeface, Typeface.BOLD)
-                    setTextColor(AndroidColor.WHITE)
-                    setHintTextColor(0x88FFFFFF.toInt())
-                    setBackgroundColor(AndroidColor.TRANSPARENT)
+                    setTextColor(onSurfaceArgb)
+                    setHintTextColor(hintArgb)
+                    setBackgroundColor(android.graphics.Color.TRANSPARENT)
                     setSingleLine(false)
                     maxLines = 3
 
@@ -102,12 +102,9 @@ fun NoteEditorSection(
             update = {},
         )
 
-        Divider(
-            thickness = 1.dp,
-            color = Color.White.copy(alpha = 0.3f),
-        )
+        Spacer(Modifier.height(16.dp))
 
-        // Content field (LinedEditText)
+        // Content field
         AndroidView(
             modifier = Modifier.fillMaxWidth().weight(1f),
             factory = { ctx ->
@@ -116,9 +113,9 @@ fun NoteEditorSection(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT,
                     )
-                    hint = "Note content..."
-                    setTextColor(AndroidColor.WHITE)
-                    setHintTextColor(0x88FFFFFF.toInt())
+                    hint = "Start writing..."
+                    setTextColor(onSurface90Argb)
+                    setHintTextColor(hintArgb)
 
                     addTextChangedListener { editable ->
                         if (!suppressContentUpdate) {
