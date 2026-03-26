@@ -22,7 +22,6 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -40,10 +39,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -183,6 +182,7 @@ fun ModifyNoteScreen(
         onMenuDismissed = { showMenu = false },
         searchMatchText = searchMatchText,
         showSearchNav = showSearchNav,
+        initialSearchQuery = searchText,
         actions = ModifyNoteActions(
             onBack = {
                 val imm = context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
@@ -267,6 +267,7 @@ private fun DisplayModifyNoteScreen(
     onMenuDismissed: () -> Unit,
     searchMatchText: String,
     showSearchNav: Boolean,
+    initialSearchQuery: String,
     actions: ModifyNoteActions,
 ) {
     val canUndo by viewData.canUndo.observeAsState(false)
@@ -393,6 +394,7 @@ private fun DisplayModifyNoteScreen(
             SearchBarSection(
                 searchMatchText = searchMatchText,
                 showSearchNav = showSearchNav,
+                initialQuery = initialSearchQuery,
                 onSearch = actions.onSearch,
                 onSearchNext = actions.onSearchNext,
                 onSearchPrev = actions.onSearchPrev,
@@ -475,6 +477,7 @@ private fun DisplayModifyNoteEditorPreview() {
             onMenuDismissed = {},
             searchMatchText = "",
             showSearchNav = false,
+            initialSearchQuery = "",
             actions = noopActions,
         )
     }

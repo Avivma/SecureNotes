@@ -8,6 +8,9 @@ object SearchNoteConverter {
         return SearchDialogNoteModel(
             id = noteModel.id,
             title = noteModel.title,
+            content = noteModel.content,
+            updatedAt = noteModel.updatedAt,
+            isFavorite = noteModel.isFavorite,
         )
     }
 }

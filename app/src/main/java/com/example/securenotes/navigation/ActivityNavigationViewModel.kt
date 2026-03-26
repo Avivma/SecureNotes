@@ -26,7 +26,9 @@ class ActivityNavigationViewModel @Inject constructor() : ViewModel() {
             }
             is Navigation.ToModifyNote -> nav.navigate(
                 ScreensRoute.ModifyNote(navigation.noteId, navigation.searchText)
-            )
+            ) {
+                popUpTo(ScreensRoute.Main) { inclusive = false }
+            }
             Navigation.ToSearch -> nav.navigate(ScreensRoute.Search)
             Navigation.Back -> nav.popBackStack()
         }

@@ -8,4 +8,5 @@ sealed class SearchDialogIntention {
     object Search : SearchDialogIntention()
     object RefreshSearch : SearchDialogIntention()
     object ClearSearch : SearchDialogIntention()
+    object ClearRecentSearches : SearchDialogIntention()
 }

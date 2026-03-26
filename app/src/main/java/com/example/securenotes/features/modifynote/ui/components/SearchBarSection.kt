@@ -47,13 +47,14 @@ private val dimColor = Color(0xFFC9C4D5).copy(alpha = 0.5f)
 fun SearchBarSection(
     searchMatchText: String,
     showSearchNav: Boolean,
+    initialQuery: String = "",
     onSearch: (String) -> Unit,
     onSearchNext: () -> Unit,
     onSearchPrev: () -> Unit,
     onCancelSearch: () -> Unit,
     onClearSearch: () -> Unit,
 ) {
-    var query by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf(initialQuery) }
     val focusRequester = remember { FocusRequester() }
 
     LaunchedEffect(Unit) {
