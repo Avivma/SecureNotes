@@ -8,7 +8,7 @@ import com.example.securenotes.features.modifynote.domain.model.ModifyNoteModel
 import com.example.securenotes.features.modifynote.ui.utils.ModifyNoteViewsManager.ViewFocus.ContentFocused
 import com.example.securenotes.features.modifynote.ui.utils.ModifyNoteViewsManager.ViewFocus.TitleFocused
 import com.example.securenotes.shared.ui.UndoableField
-import com.example.securenotes.shared.utils.formatDateTime
+import com.example.securenotes.shared.utils.formatHumanFriendlyShort
 
 @MainThread
 class ModifyNoteViewsManager(titleOrigin: String = "", contentOrigin: String = "") {
@@ -63,8 +63,8 @@ class ModifyNoteViewsManager(titleOrigin: String = "", contentOrigin: String = "
             addSource(title.canUndo) { updateCanUndo(focusView) }
             addSource(content.canUndo) { updateCanUndo(focusView) }
         }
-        modified.value = modifiedTimestamp.formatDateTime()
-        created.value = createdTimestamp.formatDateTime()
+        modified.value = modifiedTimestamp.formatHumanFriendlyShort()
+        created.value = createdTimestamp.formatHumanFriendlyShort()
     }
 
     private fun checkChanges() {
@@ -114,8 +114,8 @@ class ModifyNoteViewsManager(titleOrigin: String = "", contentOrigin: String = "
         createdTimestamp = createdAt
         title.set(titleOrigin)
         content.set(contentOrigin)
-        modified.value = modifiedTimestamp.formatDateTime()
-        created.value = createdTimestamp.formatDateTime()
+        modified.value = modifiedTimestamp.formatHumanFriendlyShort()
+        created.value = createdTimestamp.formatHumanFriendlyShort()
     }
 
     fun updateOrigin() {
@@ -125,7 +125,7 @@ class ModifyNoteViewsManager(titleOrigin: String = "", contentOrigin: String = "
 
     fun updateModified(note: ModifyNoteModel) {
         modifiedTimestamp = note.updatedAt
-        modified.value = modifiedTimestamp.formatDateTime()
+        modified.value = modifiedTimestamp.formatHumanFriendlyShort()
     }
 
     sealed class ViewFocus {

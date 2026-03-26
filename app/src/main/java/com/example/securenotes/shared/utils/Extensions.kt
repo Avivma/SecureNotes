@@ -11,8 +11,10 @@ import androidx.core.view.isGone
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 
 fun <T> Fragment.requireActivityTyped() = requireActivity() as T
 fun <K> Fragment.getApplication() = requireActivity().application as K
@@ -34,6 +36,32 @@ private fun formatTimestampByPattern(timestamp: Long, pattern: String): String {
         .atZone(ZoneId.systemDefault())
         .toLocalDateTime()
     return formatter.format(dateTime)
+}
+
+fun Long.formatHumanFriendly(): String {
+    if (this <= 0L) return ""
+    val now = Instant.now()
+    val then = Instant.ofEpochMilli(this)
+    val minutesAgo = ChronoUnit.MINUTES.between(then, now)
+    val hoursAgo = ChronoUnit.HOURS.between(then, now)
+    val daysAgo = ChronoUnit.DAYS.between(then, now)
+    val thenDate = then.atZone(ZoneId.systemDefault()).toLocalDate()
+    val today = LocalDate.now()
+
+    return when {
+        thenDate.year != today.year -> formatTimestampByPattern(this, "yyyy MMM dd")
+        minutesAgo < 60 -> "Updated ${minutesAgo.coerceAtLeast(1)} minutes ago"
+        hoursAgo < 24 -> "Updated $hoursAgo hours ago"
+        daysAgo < 2 -> "Updated Yesterday"
+        daysAgo < 7 -> "Updated $daysAgo days ago"
+        else -> formatTimestampByPattern(this, "MMM dd")
+    }
+}
+
+fun Long.formatHumanFriendlyShort(): String {
+    if (this <= 0L) return ""
+    val full = this.formatHumanFriendly()
+    return full.removePrefix("Updated ")
 }
 
 fun View.slideDown(duration: Long = 200) {

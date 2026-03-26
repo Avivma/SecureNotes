@@ -10,22 +10,27 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -241,6 +246,9 @@ private fun DisplayModifyNoteScreen(
     val canUndo by viewData.canUndo.observeAsState(false)
     val canRedo by viewData.canRedo.observeAsState(false)
     val isSaveEnabled by viewData.isSaveEnabled.observeAsState(false)
+    val modifiedText by viewData.modified.observeAsState("")
+    val createdText by viewData.created.observeAsState("")
+    var showAboutDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -270,19 +278,20 @@ private fun DisplayModifyNoteScreen(
             Spacer(Modifier.weight(1f))
 
             // Undo
-            IconButton(
-                enabled = canUndo,
-                modifier = Modifier.pointerInput(canUndo) {
-                    if (!canUndo) return@pointerInput
-                    detectTapGestures(
-                        onPress = {
-                            actions.onUndo()
-                            tryAwaitRelease()
-                            actions.onUndoStop()
-                        },
-                    )
-                },
-                onClick = {},
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .pointerInput(canUndo) {
+                        if (!canUndo) return@pointerInput
+                        detectTapGestures(
+                            onPress = {
+                                actions.onUndo()
+                                tryAwaitRelease()
+                                actions.onUndoStop()
+                            },
+                        )
+                    },
+                contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     painter = painterResource(id = R.drawable.ic_undo),
@@ -292,19 +301,20 @@ private fun DisplayModifyNoteScreen(
             }
 
             // Redo
-            IconButton(
-                enabled = canRedo,
-                modifier = Modifier.pointerInput(canRedo) {
-                    if (!canRedo) return@pointerInput
-                    detectTapGestures(
-                        onPress = {
-                            actions.onRedo()
-                            tryAwaitRelease()
-                            actions.onRedoStop()
-                        },
-                    )
-                },
-                onClick = {},
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .pointerInput(canRedo) {
+                        if (!canRedo) return@pointerInput
+                        detectTapGestures(
+                            onPress = {
+                                actions.onRedo()
+                                tryAwaitRelease()
+                                actions.onRedoStop()
+                            },
+                        )
+                    },
+                contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     painter = painterResource(id = R.drawable.ic_redo),
@@ -349,6 +359,14 @@ private fun DisplayModifyNoteScreen(
                             actions.onDelete()
                         },
                     )
+                    DropdownMenuItem(
+                        text = { Text("About") },
+                        leadingIcon = { Icon(Icons.Default.Info, contentDescription = null) },
+                        onClick = {
+                            onMenuDismissed()
+                            showAboutDialog = true
+                        },
+                    )
                 }
             }
         }
@@ -381,6 +399,33 @@ private fun DisplayModifyNoteScreen(
             onContentFocused = actions.onContentFocused,
             onTitleEditTextReady = actions.onTitleEditTextReady,
             onContentEditTextReady = actions.onContentEditTextReady,
+        )
+    }
+
+    // About dialog
+    if (showAboutDialog) {
+        AlertDialog(
+            onDismissRequest = { showAboutDialog = false },
+            containerColor = Nocturne.surfaceContainerHigh,
+            title = {
+                Text("About this note", color = Nocturne.onSurface)
+            },
+            text = {
+                Column {
+                    if (modifiedText.isNotEmpty()) {
+                        Text("Last modified: $modifiedText", color = Nocturne.onSurfaceVariant, fontSize = 14.sp)
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    if (createdText.isNotEmpty()) {
+                        Text("Created: $createdText", color = Nocturne.onSurfaceVariant, fontSize = 14.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAboutDialog = false }) {
+                    Text("Close", color = Nocturne.primary)
+                }
+            },
         )
     }
 }

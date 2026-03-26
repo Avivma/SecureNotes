@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -66,14 +65,13 @@ fun HomeScreen() {
             modifier = Modifier
                 .fillMaxSize()
                 .background(Nocturne.surface)
-                .padding(innerPadding)
-                .statusBarsPadding(),
+                .padding(innerPadding),
         ) {
             // Top bar: title + search
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -89,42 +87,48 @@ fun HomeScreen() {
                 }
             }
 
-            // Pill segmented tabs
-            Row(
+            // Pill segmented tabs — centered
+            Box(
                 modifier = Modifier
-                    .padding(horizontal = 20.dp, vertical = 8.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Nocturne.surfaceContainerLow)
-                    .padding(4.dp),
-                horizontalArrangement = Arrangement.Center,
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 4.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                tabs.forEachIndexed { index, title ->
-                    val isSelected = pagerState.currentPage == index
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .then(
-                                if (isSelected) {
-                                    Modifier.background(
-                                        Brush.horizontalGradient(
-                                            listOf(Nocturne.primary, Nocturne.inversePrimary)
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Nocturne.surfaceContainerLow)
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    tabs.forEachIndexed { index, title ->
+                        val isSelected = pagerState.currentPage == index
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .then(
+                                    if (isSelected) {
+                                        Modifier.background(
+                                            Brush.horizontalGradient(
+                                                listOf(Nocturne.primary, Nocturne.inversePrimary)
+                                            )
                                         )
-                                    )
-                                } else {
-                                    Modifier
-                                }
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                                .clickable { coroutineScope.launch { pagerState.animateScrollToPage(index) } }
+                                .padding(horizontal = 28.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = title,
+                                color = if (isSelected) Nocturne.onPrimaryFixed else Nocturne.onSurfaceVariant,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 0.5.sp,
                             )
-                            .clickable { coroutineScope.launch { pagerState.animateScrollToPage(index) } }
-                            .padding(horizontal = 28.dp, vertical = 10.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = title,
-                            color = if (isSelected) Nocturne.onPrimaryFixed else Nocturne.onSurfaceVariant,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 0.5.sp,
-                        )
+                        }
                     }
                 }
             }

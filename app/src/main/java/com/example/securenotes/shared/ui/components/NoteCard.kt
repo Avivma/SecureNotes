@@ -43,7 +43,7 @@ fun NoteCard(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp)
+            .padding(horizontal = 20.dp, vertical = 8.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(bgColor)
             .clickable(onClick = onClick)
@@ -88,7 +88,7 @@ fun NoteCard(
                         Icon(
                             imageVector = Icons.Filled.Star,
                             contentDescription = if (note.isFavorite) "Remove from favorites" else "Add to favorites",
-                            tint = if (note.isFavorite) Nocturne.tertiary else Nocturne.tertiary.copy(alpha = 0.25f),
+                            tint = if (note.isFavorite) Nocturne.tertiary.copy(alpha = 0.6f) else Nocturne.outline.copy(alpha = 0.3f),
                             modifier = Modifier.size(20.dp),
                         )
                     }
