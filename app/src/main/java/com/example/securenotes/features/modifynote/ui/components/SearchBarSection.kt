@@ -1,6 +1,7 @@
 package com.example.securenotes.features.modifynote.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,7 +12,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Search
@@ -30,12 +30,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.securenotes.shared.ui.theme.Nocturne
 
-private val lightColor = Color(0xFFE2E0FC) // Nocturne.onSurface
-private val dimColor = Color(0xFFC9C4D5).copy(alpha = 0.5f) // Nocturne.onSurfaceVariant
+private val lightColor = Color(0xFFE2E0FC)
+private val dimColor = Color(0xFFC9C4D5).copy(alpha = 0.5f)
 
 @Composable
 fun SearchBarSection(
@@ -53,7 +56,7 @@ fun SearchBarSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 4.dp),
+                .padding(horizontal = 12.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             OutlinedTextField(
@@ -66,13 +69,16 @@ fun SearchBarSection(
                 singleLine = true,
                 textStyle = TextStyle(color = lightColor),
                 placeholder = { Text("Search in note...", color = dimColor) },
+                leadingIcon = {
+                    Icon(Icons.Default.Search, contentDescription = null, tint = dimColor)
+                },
                 trailingIcon = {
                     if (query.isNotEmpty()) {
                         IconButton(onClick = {
                             query = ""
                             onClearSearch()
                         }) {
-                            Icon(Icons.Default.Clear, contentDescription = "Clear search", tint = lightColor)
+                            Icon(Icons.Default.Clear, contentDescription = "Clear text", tint = lightColor)
                         }
                     }
                 },
@@ -85,20 +91,24 @@ fun SearchBarSection(
                 keyboardActions = KeyboardActions(onSearch = { onSearch(query) }),
             )
 
-            IconButton(onClick = { onSearch(query) }) {
-                Icon(Icons.Default.Search, contentDescription = "Search", tint = lightColor)
-            }
+            Spacer(Modifier.width(8.dp))
 
-            IconButton(onClick = onCancelSearch) {
-                Icon(Icons.Default.Close, contentDescription = "Cancel search", tint = lightColor)
-            }
+            Text(
+                text = "Cancel",
+                color = Nocturne.primary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .clickable { onCancelSearch() }
+                    .padding(horizontal = 4.dp, vertical = 8.dp),
+            )
         }
 
         AnimatedVisibility(visible = showSearchNav) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp),
+                    .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(

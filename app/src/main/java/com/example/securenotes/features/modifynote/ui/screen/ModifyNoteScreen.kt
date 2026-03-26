@@ -40,6 +40,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -154,7 +155,19 @@ fun ModifyNoteScreen(
         }
     }
 
-    BackHandler { viewModel.action(ModifyNoteIntention.BackPressed) }
+    val isSearchVisible = state.isSearchBarVisible
+    val focusManager = LocalFocusManager.current
+
+    BackHandler {
+        if (isSearchVisible) {
+            viewModel.action(ModifyNoteIntention.HideSearch)
+        } else {
+            val imm = context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+            val view = (context as? android.app.Activity)?.currentFocus
+            if (view != null) imm.hideSoftInputFromWindow(view.windowToken, 0)
+            viewModel.action(ModifyNoteIntention.BackPressed)
+        }
+    }
 
     DisplayModifyNoteScreen(
         viewData = viewModel.data,
@@ -164,7 +177,12 @@ fun ModifyNoteScreen(
         searchMatchText = searchMatchText,
         showSearchNav = showSearchNav,
         actions = ModifyNoteActions(
-            onBack = { viewModel.action(ModifyNoteIntention.BackPressed) },
+            onBack = {
+                val imm = context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+                val view = (context as? android.app.Activity)?.currentFocus
+                if (view != null) imm.hideSoftInputFromWindow(view.windowToken, 0)
+                viewModel.action(ModifyNoteIntention.BackPressed)
+            },
             onUndo = { viewModel.action(ModifyNoteIntention.UndoContinuously) },
             onUndoStop = { viewModel.action(ModifyNoteIntention.UndoStop) },
             onRedo = { viewModel.action(ModifyNoteIntention.RedoContinuously) },
@@ -335,23 +353,6 @@ private fun DisplayModifyNoteScreen(
                     onDismissRequest = onMenuDismissed,
                 ) {
                     DropdownMenuItem(
-                        text = { Text("Save") },
-                        leadingIcon = { Icon(painterResource(R.drawable.ic_save), contentDescription = null) },
-                        enabled = isSaveEnabled,
-                        onClick = {
-                            onMenuDismissed()
-                            actions.onSave()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Search") },
-                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                        onClick = {
-                            onMenuDismissed()
-                            actions.onRevealSearch()
-                        },
-                    )
-                    DropdownMenuItem(
                         text = { Text("Delete") },
                         leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
                         onClick = {
@@ -371,8 +372,13 @@ private fun DisplayModifyNoteScreen(
             }
         }
 
-        // Meta info
-        TimeBarSection(viewData = viewData)
+        // Meta info + search/save icons
+        TimeBarSection(
+            viewData = viewData,
+            isSearchVisible = state.isSearchBarVisible,
+            onRevealSearch = actions.onRevealSearch,
+            onSave = actions.onSave,
+        )
 
         // Search bar (when visible)
         if (state.isSearchBarVisible) {

@@ -21,8 +21,8 @@ class ModifyNoteViewsManager(titleOrigin: String = "", contentOrigin: String = "
     private val created: MutableLiveData<String> = MutableLiveData()
     private var focusView: ViewFocus? = null
 
-    private var modifiedTimestamp: Long = System.currentTimeMillis()
-    var createdTimestamp: Long = System.currentTimeMillis()
+    private var modifiedTimestamp: Long = 0L
+    var createdTimestamp: Long = 0L
         private set
 
     data class ViewData(
