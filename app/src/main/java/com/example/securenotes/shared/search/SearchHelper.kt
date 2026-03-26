@@ -36,7 +36,7 @@ class SearchHelper (
 
         currentMatchIndex = 0
         applyHighlights()
-        scrollToMatch()
+        scrollToMatch(forceScroll = true)
         onMatchChanged(getMatchIndexText())
     }
 
@@ -72,27 +72,50 @@ class SearchHelper (
         else "${currentMatchIndex + 1}/${matchPositions.size}"
     }
 
-    private fun scrollToMatch() {
+    private fun scrollToMatch(forceScroll: Boolean = false) {
         val match = matchPositions.getOrNull(currentMatchIndex) ?: return
         val start = match.start
 
         if (start < titleEditText.text.length) {
             titleEditText.clearFocus()
-            animateScroll(titleEditText, start)
+            animateScroll(titleEditText, start, forceScroll)
         } else {
             val offset = titleEditText.text.length + 1
             val contentStart = start - offset
             contentEditText.clearFocus()
-            animateScroll(contentEditText, contentStart)
+            animateScroll(contentEditText, contentStart, forceScroll)
         }
     }
 
-    private fun animateScroll(editText: EditText, position: Int) {
+    private fun animateScroll(editText: EditText, position: Int, forceScroll: Boolean = false) {
         editText.post {
             val layout = editText.layout ?: return@post
             val line = layout.getLineForOffset(position)
-            val y = layout.getLineTop(line)
-            editText.scrollTo(0, y)
+            val matchTop = layout.getLineTop(line)
+            val matchBottom = layout.getLineBottom(line)
+
+            val visibleTop = editText.scrollY
+            val viewHeight = editText.height
+            val visibleBottom = visibleTop + viewHeight
+
+            // Shrink the viewport by 20% on each side to define the
+            // "user active visible part" (uavp). The active search result
+            // must sit inside this inner zone to be considered noticeable.
+            val buffer = (viewHeight * 0.2f).toInt()
+            val uTop = visibleTop + buffer
+            val uBottom = visibleBottom - buffer
+            if (!forceScroll && matchTop >= uTop && matchBottom <= uBottom) return@post
+
+            // Scroll to center the match in the viewport
+            val matchCenter = (matchTop + matchBottom) / 2
+            val idealTarget = matchCenter - viewHeight / 2
+            val maxScroll = (layout.height + (viewHeight * 0.2f).toInt() - viewHeight).coerceAtLeast(0)
+            val targetY = idealTarget.coerceIn(0, maxScroll)
+
+            android.animation.ObjectAnimator.ofInt(editText, "scrollY", visibleTop, targetY).apply {
+                duration = 200
+                start()
+            }
         }
     }
 

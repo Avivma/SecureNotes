@@ -21,7 +21,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.widget.addTextChangedListener
 import com.example.securenotes.features.modifynote.ui.utils.ModifyNoteViewsManager.ViewData
-import com.example.securenotes.shared.ui.theme.Nocturne
 import com.example.securenotes.shared.widgets.LinedEditText
 
 private val onSurfaceArgb = android.graphics.Color.rgb(0xE2, 0xE0, 0xFC) // Nocturne.onSurface
@@ -63,7 +62,7 @@ fun NoteEditorSection(
         if (view.text.toString() != contentFromVm) {
             suppressContentUpdate = true
             view.setText(contentFromVm)
-            view.setSelection(contentFromVm.length.coerceAtMost(view.text?.length ?: 0))
+            view.setSelection(0)
             suppressContentUpdate = false
         }
     }
