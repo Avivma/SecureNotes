@@ -317,7 +317,7 @@ private fun highlightQuery(text: String, query: String) = buildAnnotatedString {
         if (index > start) {
             withStyle(SpanStyle(color = Nocturne.onSurface)) { append(text.substring(start, index)) }
         }
-        withStyle(SpanStyle(color = Color(0xFFA88BFF), fontWeight = FontWeight.ExtraBold)) {
+        withStyle(SpanStyle(color = Nocturne.onSurface, fontWeight = FontWeight.ExtraBold)) {
             append(text.substring(index, index + query.length))
         }
         start = index + query.length
