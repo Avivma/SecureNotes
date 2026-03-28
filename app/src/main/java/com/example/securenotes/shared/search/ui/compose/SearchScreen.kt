@@ -1,5 +1,6 @@
 package com.example.securenotes.shared.search.ui.compose
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -88,6 +89,15 @@ fun SearchScreen(viewModel: SearchDialogViewModel) {
     val context = LocalContext.current
     val navigationViewModel = LocalNavigationViewModel.current
     var localQuery by remember { mutableStateOf("") }
+
+    BackHandler {
+        if (state is SearchDialogState.DisplayNotes || localQuery.isNotEmpty()) {
+            localQuery = ""
+            viewModel.action(SearchDialogIntention.ClearSearch)
+        } else {
+            navigationViewModel.navigateTo(Navigation.Back)
+        }
+    }
 
     LaunchedEffect(Unit) {
         viewModel.action(SearchDialogIntention.RefreshSearch)
@@ -250,52 +260,46 @@ private fun SearchResultCard(
             )
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-            if (modifiedText.isNotEmpty()) {
-                Icon(
-                    painterResource(R.drawable.ic_clock),
-                    contentDescription = null,
-                    tint = Nocturne.outline,
-                    modifier = Modifier.size(14.dp),
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = "Modified $modifiedText",
-                    color = Nocturne.outline,
-                    fontSize = 12.sp,
-                )
+                if (modifiedText.isNotEmpty()) {
+                    Text(
+                        text = "Modified $modifiedText",
+                        color = Nocturne.outline,
+                        fontSize = 12.sp,
+                    )
+                }
+                if (modifiedText.isNotEmpty() && matchLocation.isNotEmpty()) {
+                    Spacer(Modifier.width(8.dp))
+                }
+                if (matchLocation.isNotEmpty()) {
+                    Text(
+                        text = matchLocation.uppercase(),
+                        color = Nocturne.tertiary.copy(alpha = 0.65f),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.5.sp,
+                        modifier = Modifier
+                            .border(
+                                width = 1.dp,
+                                color = Nocturne.tertiary.copy(alpha = 0.15f),
+                                shape = RoundedCornerShape(4.dp),
+                            )
+                            .background(
+                                Nocturne.tertiary.copy(alpha = 0.04f),
+                                RoundedCornerShape(4.dp),
+                            )
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+                if (note.isFavorite) {
+                    Spacer(Modifier.weight(1f))
+                    Icon(
+                        imageVector = Icons.Filled.Star,
+                        contentDescription = null,
+                        tint = Nocturne.outline,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
             }
-            if (modifiedText.isNotEmpty() && matchLocation.isNotEmpty()) {
-                Spacer(Modifier.width(8.dp))
-            }
-            if (matchLocation.isNotEmpty()) {
-                Text(
-                    text = matchLocation.uppercase(),
-                    color = Nocturne.tertiary.copy(alpha = 0.65f),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.5.sp,
-                    modifier = Modifier
-                        .border(
-                            width = 1.dp,
-                            color = Nocturne.tertiary.copy(alpha = 0.15f),
-                            shape = RoundedCornerShape(4.dp),
-                        )
-                        .background(
-                            Nocturne.tertiary.copy(alpha = 0.04f),
-                            RoundedCornerShape(4.dp),
-                        )
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                )
-            }
-        }
-        } // end Column
-        if (note.isFavorite) {
-            Icon(
-                imageVector = Icons.Filled.Star,
-                contentDescription = null,
-                tint = Nocturne.primary.copy(alpha = 0.45f),
-                modifier = Modifier.size(18.dp).align(Alignment.TopEnd),
-            )
         }
     }
 }

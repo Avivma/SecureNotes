@@ -2,9 +2,13 @@ package com.example.securenotes.features.modifynote.ui.components
 
 import android.graphics.Typeface
 import android.util.TypedValue
+import android.view.Gravity
 import android.view.ViewGroup
+
 import android.widget.EditText
+import android.widget.ScrollView
 import androidx.appcompat.widget.AppCompatEditText
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,15 +22,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.widget.addTextChangedListener
 import com.example.securenotes.features.modifynote.ui.utils.ModifyNoteViewsManager.ViewData
-import com.example.securenotes.shared.widgets.LinedEditText
 
 private val onSurfaceArgb = android.graphics.Color.rgb(0xE2, 0xE0, 0xFC) // Nocturne.onSurface
 private val onSurface90Argb = android.graphics.Color.argb(0xE6, 0xE2, 0xE0, 0xFC) // 90% opacity
 private val hintArgb = android.graphics.Color.argb(0x66, 0xC9, 0xC4, 0xD5) // Nocturne.onSurfaceVariant 40%
+private val contentBgColor = Color(0xFF16162B) // gentle tint over Nocturne.surface
 
 @Composable
 fun NoteEditorSection(
@@ -46,14 +51,15 @@ fun NoteEditorSection(
     var suppressContentUpdate by remember { mutableStateOf(false) }
 
     val titleViewRef = remember { mutableStateOf<AppCompatEditText?>(null) }
-    val contentViewRef = remember { mutableStateOf<LinedEditText?>(null) }
+    val contentViewRef = remember { mutableStateOf<AppCompatEditText?>(null) }
 
     LaunchedEffect(titleFromVm) {
         val view = titleViewRef.value ?: return@LaunchedEffect
         if (view.text.toString() != titleFromVm) {
+            val cursorPos = view.selectionStart
             suppressTitleUpdate = true
             view.setText(titleFromVm)
-            view.setSelection(titleFromVm.length.coerceAtMost(view.text?.length ?: 0))
+            view.setSelection(cursorPos.coerceAtMost(titleFromVm.length).coerceAtLeast(0))
             suppressTitleUpdate = false
         }
     }
@@ -61,9 +67,10 @@ fun NoteEditorSection(
     LaunchedEffect(contentFromVm) {
         val view = contentViewRef.value ?: return@LaunchedEffect
         if (view.text.toString() != contentFromVm) {
+            val cursorPos = view.selectionStart
             suppressContentUpdate = true
             view.setText(contentFromVm)
-            view.setSelection(0)
+            view.setSelection(cursorPos.coerceAtMost(contentFromVm.length).coerceAtLeast(0))
             suppressContentUpdate = false
         }
     }
@@ -104,18 +111,29 @@ fun NoteEditorSection(
 
         Spacer(Modifier.height(8.dp))
 
-        // Content field
+        // Content field (EditText inside ScrollView for proper scroll buffer)
         AndroidView(
-            modifier = Modifier.fillMaxWidth().weight(1f).clipToBounds(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .clipToBounds()
+                .background(contentBgColor),
             factory = { ctx ->
-                LinedEditText(ctx, null).apply {
+                val density = ctx.resources.displayMetrics.density
+                val bottomPaddingPx = (160 * density).toInt() // static scroll buffer
+
+                val editText = AppCompatEditText(ctx).apply {
                     layoutParams = ViewGroup.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
                     )
                     hint = "Start writing..."
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
                     setTextColor(onSurface90Argb)
                     setHintTextColor(hintArgb)
+                    setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                    gravity = Gravity.TOP or Gravity.START
+                    setPadding(paddingLeft, paddingTop, paddingRight, bottomPaddingPx)
 
                     addTextChangedListener { editable ->
                         if (!suppressContentUpdate) {
@@ -127,6 +145,17 @@ fun NoteEditorSection(
                     }
                     contentViewRef.value = this
                     onContentEditTextReady(this)
+                }
+
+                ScrollView(ctx).apply {
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                    )
+                    isFillViewport = true
+                    isVerticalScrollBarEnabled = false
+                    setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                    addView(editText)
                 }
             },
             update = {},

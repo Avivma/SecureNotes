@@ -91,12 +91,16 @@ class SearchHelper (
         editText.post {
             val layout = editText.layout ?: return@post
             val line = layout.getLineForOffset(position)
-            val matchTop = layout.getLineTop(line)
-            val matchBottom = layout.getLineBottom(line)
+            val matchTop = layout.getLineTop(line) + editText.top
+            val matchBottom = layout.getLineBottom(line) + editText.top
 
-            val visibleTop = editText.scrollY
-            val viewHeight = editText.height
-            val visibleBottom = visibleTop + viewHeight
+            // Use parent ScrollView if present, otherwise fall back to EditText internal scroll
+            val scrollView = editText.parent as? android.widget.ScrollView
+            val scrollY = scrollView?.scrollY ?: editText.scrollY
+            val viewHeight = scrollView?.height ?: editText.height
+
+            val visibleTop = scrollY
+            val visibleBottom = scrollY + viewHeight
 
             // Shrink the viewport by 20% on each side to define the
             // "user active visible part" (uavp). The active search result
@@ -109,12 +113,24 @@ class SearchHelper (
             // Scroll to center the match in the viewport
             val matchCenter = (matchTop + matchBottom) / 2
             val idealTarget = matchCenter - viewHeight / 2
-            val maxScroll = (layout.height + (viewHeight * 0.2f).toInt() - viewHeight).coerceAtLeast(0)
-            val targetY = idealTarget.coerceIn(0, maxScroll)
+            val totalScrollable = if (scrollView != null) {
+                val child = scrollView.getChildAt(0)
+                (child?.height ?: 0) - viewHeight
+            } else {
+                (layout.height + (viewHeight * 0.2f).toInt() - viewHeight)
+            }.coerceAtLeast(0)
+            val targetY = idealTarget.coerceIn(0, totalScrollable)
 
-            android.animation.ObjectAnimator.ofInt(editText, "scrollY", visibleTop, targetY).apply {
-                duration = 200
-                start()
+            if (scrollView != null) {
+                android.animation.ObjectAnimator.ofInt(scrollView, "scrollY", scrollY, targetY).apply {
+                    duration = 200
+                    start()
+                }
+            } else {
+                android.animation.ObjectAnimator.ofInt(editText, "scrollY", scrollY, targetY).apply {
+                    duration = 200
+                    start()
+                }
             }
         }
     }

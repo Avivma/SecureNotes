@@ -2,7 +2,11 @@ package com.example.securenotes.features.modifynote.ui.screen
 
 import android.widget.EditText
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
@@ -38,8 +43,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,11 +54,11 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.securenotes.R
 import com.example.securenotes.features.modifynote.ui.ModifyNoteViewModel
 import com.example.securenotes.features.modifynote.ui.components.ModalsView
 import com.example.securenotes.features.modifynote.ui.components.NoteEditorSection
 import com.example.securenotes.features.modifynote.ui.components.SearchBarSection
-import com.example.securenotes.features.modifynote.ui.components.TimeBarSection
 import com.example.securenotes.features.modifynote.ui.state.ModifyNoteEvent
 import com.example.securenotes.features.modifynote.ui.state.ModifyNoteIntention
 import com.example.securenotes.features.modifynote.ui.state.ModifyNoteUiState
@@ -150,7 +156,6 @@ fun ModifyNoteScreen(
     }
 
     val isSearchVisible = state.isSearchBarVisible
-    val focusManager = LocalFocusManager.current
 
     // Disables all EditTexts so they can't capture focus during exit animation
     fun disableEditTexts() {
@@ -266,9 +271,15 @@ private fun DisplayModifyNoteScreen(
     actions: ModifyNoteActions,
 ) {
     val isSaveEnabled by viewData.isSaveEnabled.observeAsState(false)
+    val canUndo by viewData.canUndo.observeAsState(false)
+    val canRedo by viewData.canRedo.observeAsState(false)
     val modifiedText by viewData.modified.observeAsState("")
     val createdText by viewData.created.observeAsState("")
     var showAboutDialog by remember { mutableStateOf(false) }
+    var driveConnected by remember { mutableStateOf(false) }
+    var showDriveDialog by remember { mutableStateOf(false) }
+
+    val showUndoRedo = canUndo || canRedo
 
     Column(
         modifier = Modifier
@@ -278,7 +289,7 @@ private fun DisplayModifyNoteScreen(
             .navigationBarsPadding()
             .imePadding(),
     ) {
-        // Top app bar: back, title, menu
+        // Top app bar: back, title, undo/redo, save, menu
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -289,13 +300,76 @@ private fun DisplayModifyNoteScreen(
                 Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Nocturne.primary)
             }
             Text(
-                text = "Nocturnal Notes",
-                color = Nocturne.primary,
+                text = if (driveConnected) "Drive Connected" else "Not Connected",
+                color = if (driveConnected) Nocturne.primary else Nocturne.onSurfaceVariant,
                 fontSize = 18.sp,
                 fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                 letterSpacing = (-0.5).sp,
+                modifier = if (!driveConnected) Modifier.pointerInput(Unit) {
+                    detectTapGestures { showDriveDialog = true }
+                } else Modifier,
             )
             Spacer(Modifier.weight(1f))
+
+            // Undo / Redo (conditionally visible)
+            AnimatedVisibility(visible = showUndoRedo, enter = fadeIn(), exit = fadeOut()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .pointerInput(canUndo) {
+                                if (!canUndo) return@pointerInput
+                                detectTapGestures(
+                                    onPress = {
+                                        actions.onUndo()
+                                        tryAwaitRelease()
+                                        actions.onUndoStop()
+                                    },
+                                )
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_undo),
+                            contentDescription = "Undo",
+                            tint = if (canUndo) Nocturne.onSurfaceVariant else Nocturne.outline.copy(alpha = 0.3f),
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .pointerInput(canRedo) {
+                                if (!canRedo) return@pointerInput
+                                detectTapGestures(
+                                    onPress = {
+                                        actions.onRedo()
+                                        tryAwaitRelease()
+                                        actions.onRedoStop()
+                                    },
+                                )
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_redo),
+                            contentDescription = "Redo",
+                            tint = if (canRedo) Nocturne.onSurfaceVariant else Nocturne.outline.copy(alpha = 0.3f),
+                        )
+                    }
+                }
+            }
+
+            // Save
+            IconButton(
+                onClick = actions.onSave,
+                enabled = isSaveEnabled,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_save),
+                    contentDescription = "Save",
+                    tint = if (isSaveEnabled) Nocturne.onSurfaceVariant else Nocturne.outline.copy(alpha = 0.3f),
+                )
+            }
 
             // Menu
             Box {
@@ -333,16 +407,6 @@ private fun DisplayModifyNoteScreen(
                 }
             }
         }
-
-        // Meta info + search/save icons
-        TimeBarSection(
-            viewData = viewData,
-            onUndo = actions.onUndo,
-            onUndoStop = actions.onUndoStop,
-            onRedo = actions.onRedo,
-            onRedoStop = actions.onRedoStop,
-            onSave = actions.onSave,
-        )
 
         // Search bar (when visible)
         if (state.isSearchBarVisible) {
@@ -395,6 +459,33 @@ private fun DisplayModifyNoteScreen(
             confirmButton = {
                 TextButton(onClick = { showAboutDialog = false }) {
                     Text("Close", color = Nocturne.primary)
+                }
+            },
+        )
+    }
+
+    // Drive connection dialog
+    if (showDriveDialog) {
+        AlertDialog(
+            onDismissRequest = { showDriveDialog = false },
+            containerColor = Nocturne.surfaceContainerHigh,
+            title = {
+                Text("Google Drive", color = Nocturne.onSurface)
+            },
+            text = {
+                Text("Connecting to Drive...", color = Nocturne.onSurfaceVariant, fontSize = 14.sp)
+            },
+            dismissButton = {
+                TextButton(onClick = { showDriveDialog = false }) {
+                    Text("Cancel", color = Nocturne.onSurfaceVariant)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    driveConnected = true
+                    showDriveDialog = false
+                }) {
+                    Text("OK", color = Nocturne.primary)
                 }
             },
         )
