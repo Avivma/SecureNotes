@@ -75,6 +75,8 @@ dependencies {
 
     implementation(libs.livedata)
 
+    debugImplementation(libs.compose.ui.tooling)
+
     testImplementation(libs.bundles.test)
     androidTestImplementation(libs.bundles.android.test)
 }
