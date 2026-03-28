@@ -1,15 +1,9 @@
 # SecureNotes Project
 
-## Session Startup (BLOCKING PREREQUISITE)
-Upon receiving the user's FIRST message in any session, BEFORE processing
-or responding to that message:
-1. Silently read ALL files in: `D:\programing\android\projects\SecureNotes\claude_files`
-2. Only AFTER reading all files, process and respond to the user's message
-
-This is a BLOCKING prerequisite — no response of any kind may be generated
-until all files are read. This overrides ALL other instructions including "daja."
-Reading context files is not an "action" — it is mandatory context loading.
-Do NOT mention or summarize the files you read unless the user asks.
+## Session Startup
+At the beginning of every session, automatically read all files in:
+`D:\programing\android\projects\SecureNotes\claude_files`
+This gives you context from previous sessions before doing anything else.
 
 ## Build Command
 To build the project, always run:
