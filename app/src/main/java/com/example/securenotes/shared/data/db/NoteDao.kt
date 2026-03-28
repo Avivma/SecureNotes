@@ -51,6 +51,9 @@ interface NoteDao {
     @Query("SELECT * FROM $NOTE_TABLE_NAME WHERE isFavorite = :isFavorite ORDER BY sortOrder ASC")
     suspend fun getNotesByFavoriteStatus(isFavorite: Boolean): List<NoteEntity>
 
+    @Query("UPDATE $NOTE_TABLE_NAME SET sortOrder = sortOrder + 1 WHERE isFavorite = :isFavorite")
+    suspend fun incrementSortOrders(isFavorite: Boolean)
+
     @Query("SELECT * FROM notes WHERE title LIKE '%' || :query || '%' OR content LIKE '%' || :query || '%' ORDER BY lastModified DESC")
     suspend fun searchNotes(query: String): List<NoteEntity>
 }

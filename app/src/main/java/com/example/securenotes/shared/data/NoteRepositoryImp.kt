@@ -64,9 +64,15 @@ class NoteRepositoryImp @Inject constructor(
     }
 
     override suspend fun updateIsFavorite(noteId: Int, isFavorite: Boolean) {
-        val notesInTargetSection = noteDao.getNotesByFavoriteStatus(isFavorite)
-        val newSortOrder = notesInTargetSection.size
-        noteDao.updateIsFavoriteAndSortOrder(noteId, isFavorite, newSortOrder)
+        if (!isFavorite) {
+            // Unfavorited → place at top of "others" list
+            noteDao.incrementSortOrders(isFavorite = false)
+            noteDao.updateIsFavoriteAndSortOrder(noteId, false, 0)
+        } else {
+            val notesInTargetSection = noteDao.getNotesByFavoriteStatus(isFavorite)
+            val newSortOrder = notesInTargetSection.size
+            noteDao.updateIsFavoriteAndSortOrder(noteId, isFavorite, newSortOrder)
+        }
     }
 
     override suspend fun recordNoteOpened(noteId: Int) {

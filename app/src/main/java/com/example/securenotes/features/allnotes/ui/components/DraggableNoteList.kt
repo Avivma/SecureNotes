@@ -115,7 +115,7 @@ fun DraggableNoteList(
                         .zIndex(if (isDragging) 1f else 0f)
                         .graphicsLayer { translationY = if (isDragging) dragOffsetY else 0f }
                         .onSizeChanged { size -> if (size.height > 0) itemHeightPx = size.height.toFloat() }
-                        .animateItemPlacement()
+                        .then(if (!isDragging) Modifier.animateItemPlacement() else Modifier)
                 ) {
                     NoteCard(
                         note = note,
@@ -137,7 +137,7 @@ fun DraggableNoteList(
                     .zIndex(if (isDragging) 1f else 0f)
                     .graphicsLayer { translationY = if (isDragging) dragOffsetY else 0f }
                     .onSizeChanged { size -> if (size.height > 0) itemHeightPx = size.height.toFloat() }
-                    .animateItemPlacement()
+                    .then(if (!isDragging) Modifier.animateItemPlacement() else Modifier)
             ) {
                 NoteCard(
                     note = note,
