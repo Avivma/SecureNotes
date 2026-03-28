@@ -1,0 +1,53 @@
+{
+  "autoUpdatesChannel": "latest",
+  "defaultMode": "acceptEdits",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash D:/programing/android/projects/SecureNotes/.claude/scripts/session-start.sh"
+          }
+        ]
+      }
+    ]
+  },
+  "permissions": {
+    "allow": [
+      "Bash(./.claude/scripts/build.sh *)",
+      "Bash(./gradlew *)",
+      "Bash(gradle *)",
+      "Bash(find *)",
+      "Bash(head *)",
+      "Bash(tail *)",
+      "Bash(grep *)",
+      "Bash(ls *)",
+      "Bash(cat *)",
+      "Bash(echo *)",
+      "Bash(touch *)",
+      "Bash(mkdir *)",
+      "Bash(cp *)",
+      "Bash(mv *)",
+      "Bash(cd *)",
+      "Bash(pwd)",
+      "Bash(git status)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Read",
+      "Write(/tmp/**)",
+      "Edit"
+    ],
+    "deny": [
+      "Bash(rm -rf /*)",
+      "Bash(sudo *)"
+    ],
+    "ask": [
+      "Bash(curl *)",
+      "Bash(wget *)",
+      "Bash(git push *)"
+    ]
+  }
+}
