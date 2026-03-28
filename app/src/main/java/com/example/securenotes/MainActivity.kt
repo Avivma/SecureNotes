@@ -23,14 +23,10 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        window.setFlags(
-            WindowManager.LayoutParams.FLAG_SECURE,
-            WindowManager.LayoutParams.FLAG_SECURE
-        )
+        setAppAsSecured()
 
         enableEdgeToEdge()
 
-//        L.setup()
         L.i("SecureNotesMainActivity - onCreate")
 
         setContent {
@@ -51,5 +47,13 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    private fun setAppAsSecured() {
+        if (BuildConfig.DEBUG) return
+        window.setFlags(
+            WindowManager.LayoutParams.FLAG_SECURE,
+            WindowManager.LayoutParams.FLAG_SECURE
+        )
     }
 }
