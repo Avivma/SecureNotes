@@ -33,6 +33,19 @@ private val onSurface90Argb = android.graphics.Color.argb(0xE6, 0xE2, 0xE0, 0xFC
 private val hintArgb = android.graphics.Color.argb(0x66, 0xC9, 0xC4, 0xD5) // Nocturne.onSurfaceVariant 40%
 private val contentBgColor = Color(0xFF16162B) // gentle tint over Nocturne.surface
 
+/**
+ * After undo/redo, place the cursor at the point of change rather than
+ * keeping it at the stale position.  Scans from the start to find where
+ * the two strings diverge; if the new text is longer the cursor lands
+ * after the re-inserted characters, otherwise right at the deletion point.
+ */
+private fun cursorAfterChange(oldText: String, newText: String): Int {
+    val minLen = minOf(oldText.length, newText.length)
+    var i = 0
+    while (i < minLen && oldText[i] == newText[i]) i++
+    return if (newText.length > oldText.length) i + (newText.length - oldText.length) else i
+}
+
 @Composable
 fun NoteEditorSection(
     modifier: Modifier = Modifier,
@@ -55,22 +68,22 @@ fun NoteEditorSection(
 
     LaunchedEffect(titleFromVm) {
         val view = titleViewRef.value ?: return@LaunchedEffect
-        if (view.text.toString() != titleFromVm) {
-            val cursorPos = view.selectionStart
+        val oldText = view.text.toString()
+        if (oldText != titleFromVm) {
             suppressTitleUpdate = true
             view.setText(titleFromVm)
-            view.setSelection(cursorPos.coerceAtMost(titleFromVm.length).coerceAtLeast(0))
+            view.setSelection(cursorAfterChange(oldText, titleFromVm))
             suppressTitleUpdate = false
         }
     }
 
     LaunchedEffect(contentFromVm) {
         val view = contentViewRef.value ?: return@LaunchedEffect
-        if (view.text.toString() != contentFromVm) {
-            val cursorPos = view.selectionStart
+        val oldText = view.text.toString()
+        if (oldText != contentFromVm) {
             suppressContentUpdate = true
             view.setText(contentFromVm)
-            view.setSelection(cursorPos.coerceAtMost(contentFromVm.length).coerceAtLeast(0))
+            view.setSelection(cursorAfterChange(oldText, contentFromVm))
             suppressContentUpdate = false
         }
     }
