@@ -1,7 +1,7 @@
 #!/bin/bash
 # SessionStart hook - loads context from previous sessions into Claude
 
-CONTEXT_DIR="D:/programing/android/projects/SecureNotes/claude_files"
+CONTEXT_DIR="D:/programing/android/projects/SecureNotes/.claude/mds"
 
 # Check if directory exists and has .md files
 if [ ! -d "$CONTEXT_DIR" ]; then

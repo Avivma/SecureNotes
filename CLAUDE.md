@@ -2,7 +2,7 @@
 
 ## Session Startup
 At the beginning of every session, automatically read all files in:
-`D:\programing\android\projects\SecureNotes\claude_files`
+`D:\programing\android\projects\SecureNotes\.claude\mds`
 This gives you context from previous sessions before doing anything else.
 
 You can also run `/init` manually at any time to reload context from previous sessions.
@@ -46,4 +46,4 @@ When I write **"update md file '<name>'"**, do the following:
    ```
 
 ### "/init"
-When I run `/init`, read all files in `D:\programing\android\projects\SecureNotes\claude_files`, summarize the context loaded from previous sessions, and confirm you are ready to work on SecureNotes.
+When I run `/init`, read all files in `D:\programing\android\projects\SecureNotes\.claude\mds`, summarize the context loaded from previous sessions, and confirm you are ready to work on SecureNotes.
