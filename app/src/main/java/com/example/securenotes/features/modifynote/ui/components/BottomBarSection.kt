@@ -147,7 +147,7 @@ private fun previewViewData(
     isSaveEnabled: Boolean = false,
 ) = ViewData(
     title = MutableLiveData(""),
-    content = MutableLiveData(""),
+    content = MutableLiveData(com.example.securenotes.features.modifynote.ui.utils.EditorSnapshot.EMPTY),
     isSaveEnabled = MutableLiveData(isSaveEnabled),
     canUndo = MutableLiveData(canUndo),
     canRedo = MutableLiveData(canRedo),

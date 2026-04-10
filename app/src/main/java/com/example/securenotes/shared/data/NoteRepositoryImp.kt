@@ -39,10 +39,19 @@ class NoteRepositoryImp @Inject constructor(
     }
 
     override suspend fun updateNote(noteModel: NoteModel): Int {
+        // `notes.content` stores rich JSON when present; plain text only as a
+        // fallback for legacy or empty notes. `notes.plainContent` always
+        // mirrors the displayed text — it's the search/preview source.
+        val contentColumn = if (noteModel.richContentJson.isNotEmpty()) {
+            noteModel.richContentJson
+        } else {
+            noteModel.content
+        }
         return noteDao.updateNote(
             id = noteModel.id,
             title = noteModel.title,
-            content = noteModel.content,
+            content = contentColumn,
+            plainContent = noteModel.content,
             lastModified = noteModel.updatedAt,
         )
     }

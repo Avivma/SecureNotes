@@ -44,6 +44,19 @@ class UndoableField<T>(initialValue: T) {
         }
     }
 
+    /**
+     * Replace the current value WITHOUT pushing to undo/redo or clearing
+     * redo. Use when the new value is content-equivalent (per `equals`) to
+     * the current — e.g. updating cursor metadata on an `EditorSnapshot`
+     * whose `equals` ignores cursor.
+     *
+     * `hasChanged` re-evaluates via its existing `_current` source; with a
+     * content-equivalent value vs. origin, it stays false.
+     */
+    fun replaceCurrentInPlace(newValue: T) {
+        _current.value = newValue
+    }
+
     fun undo() {
         if (undoStack.isNotEmpty()) {
             L.i("$TAG - undo() - not empty")

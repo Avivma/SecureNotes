@@ -10,6 +10,7 @@ data class NoteEntity(
     val id: Int = 0,
     val title: String,
     val content: String,
+    val plainContent: String = "",
     val lastModified: Long = System.currentTimeMillis(),
 
     // SHOULD NOT BE MODIFIED

@@ -56,12 +56,18 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.securenotes.R
 import com.example.securenotes.features.modifynote.ui.ModifyNoteViewModel
+import com.example.securenotes.features.modifynote.ui.components.FormatAwareEditText
+import com.example.securenotes.features.modifynote.ui.components.FormattingMoreModal
+import com.example.securenotes.features.modifynote.ui.components.FormattingToolbarSection
 import com.example.securenotes.features.modifynote.ui.components.ModalsView
 import com.example.securenotes.features.modifynote.ui.components.NoteEditorSection
 import com.example.securenotes.features.modifynote.ui.components.SearchBarSection
 import com.example.securenotes.features.modifynote.ui.state.ModifyNoteEvent
 import com.example.securenotes.features.modifynote.ui.state.ModifyNoteIntention
 import com.example.securenotes.features.modifynote.ui.state.ModifyNoteUiState
+import com.example.securenotes.features.modifynote.ui.utils.EditorSnapshot
+import com.example.securenotes.features.modifynote.ui.utils.FormattingActiveState
+import com.example.securenotes.features.modifynote.ui.utils.FormattingController
 import com.example.securenotes.features.modifynote.ui.utils.ModifyNoteViewsManager.ViewData
 import com.example.securenotes.features.modifynote.ui.utils.ModifyNoteViewsManager.ViewFocus
 import com.example.securenotes.navigation.Navigation
@@ -87,11 +93,10 @@ data class ModifyNoteActions(
     val onRevealSearch: () -> Unit,
     val onDelete: () -> Unit,
     val onTitleChanged: (String) -> Unit,
-    val onContentChanged: (String) -> Unit,
     val onTitleFocused: () -> Unit,
     val onContentFocused: () -> Unit,
     val onTitleEditTextReady: (EditText) -> Unit,
-    val onContentEditTextReady: (EditText) -> Unit,
+    val onContentEditTextReady: (FormatAwareEditText) -> Unit,
 )
 
 @Composable
@@ -108,10 +113,18 @@ fun ModifyNoteScreen(
     var showMenu by remember { mutableStateOf(false) }
     var searchMatchText by remember { mutableStateOf("") }
     var showSearchNav by remember { mutableStateOf(false) }
+    // Tracks the active search query. Initialized from the navigation param
+    // but reset to "" when the user clears or hides search. Reopening search
+    // after a clear starts fresh.
+    var activeSearchQuery by remember { mutableStateOf(searchText) }
 
     var titleEditTextRef by remember { mutableStateOf<EditText?>(null) }
-    var contentEditTextRef by remember { mutableStateOf<EditText?>(null) }
+    var contentEditTextRef by remember { mutableStateOf<FormatAwareEditText?>(null) }
     var searchHelper by remember { mutableStateOf<SearchHelper?>(null) }
+    var formattingController by remember { mutableStateOf<FormattingController?>(null) }
+    var activeFormattingState by remember { mutableStateOf(FormattingActiveState()) }
+    var contentFocused by remember { mutableStateOf(false) }
+    var showMoreModal by remember { mutableStateOf(false) }
 
     LaunchedEffect(noteId) {
         viewModel.action(ModifyNoteIntention.Init(noteId, searchText))
@@ -127,9 +140,22 @@ fun ModifyNoteScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    // Detach the controller's TextWatcher when the screen leaves composition
+    // so the Handler doesn't outlive the editor. Keyed on Unit (not the
+    // controller) so it doesn't tear down + recreate when the controller is
+    // first assigned mid-composition — that re-keying would invoke onDispose
+    // on the freshly-attached controller, killing the watcher before any
+    // typing reaches it (breaks save/undo/redo for content edits).
+    DisposableEffect(Unit) {
+        onDispose { formattingController?.detach() }
+    }
+
     LaunchedEffect(Unit) {
         viewModel.event.collectLatest { event ->
             when (event) {
+                is ModifyNoteEvent.ApplyContentSnapshot -> {
+                    formattingController?.applySnapshot(event.snapshot)
+                }
                 is ModifyNoteEvent.ShowMessage -> ToastHandler.toast(context, event.message)
                 ModifyNoteEvent.NavigateBack -> navigationViewModel.navigateTo(Navigation.Back)
                 ModifyNoteEvent.ShowMenu -> showMenu = true
@@ -144,11 +170,13 @@ fun ModifyNoteScreen(
                     searchHelper?.clearSearch()
                     searchMatchText = ""
                     showSearchNav = false
+                    activeSearchQuery = ""
                 }
                 ModifyNoteEvent.ClearSearch -> {
                     searchHelper?.clearSearch()
                     searchMatchText = ""
                     showSearchNav = false
+                    activeSearchQuery = ""
                     viewModel.action(ModifyNoteIntention.SearchActiveChanged(false))
                 }
             }
@@ -167,6 +195,7 @@ fun ModifyNoteScreen(
         if (isSearchVisible) {
             viewModel.action(ModifyNoteIntention.HideSearch)
         } else {
+            formattingController?.flushPendingCaptures()
             val imm = context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
             val view = (context as? android.app.Activity)?.currentFocus
             if (view != null) imm.hideSoftInputFromWindow(view.windowToken, 0)
@@ -182,20 +211,46 @@ fun ModifyNoteScreen(
         onMenuDismissed = { showMenu = false },
         searchMatchText = searchMatchText,
         showSearchNav = showSearchNav,
-        initialSearchQuery = searchText,
+        initialSearchQuery = activeSearchQuery,
+        showFormattingToolbar = contentFocused,
+        formattingActiveState = activeFormattingState,
+        showMoreModal = showMoreModal,
+        onMoreModalDismiss = { showMoreModal = false },
+        onToggleBold = { formattingController?.toggleBold() },
+        onToggleItalic = { formattingController?.toggleItalic() },
+        onToggleUnderline = { formattingController?.toggleUnderline() },
+        onToggleStrikethrough = { formattingController?.toggleStrikethrough() },
+        onToggleH1 = { formattingController?.toggleH1() },
+        onToggleH2 = { formattingController?.toggleH2() },
+        onToggleBullet = { formattingController?.toggleBulletList() },
+        onToggleNumbered = { formattingController?.toggleOrderedList() },
+        onColorClick = { showMoreModal = true },
+        onColorSelected = { argb -> formattingController?.applyColor(argb) },
+        onClearFormatting = { formattingController?.clearFormatting() },
+        onMoreClick = { showMoreModal = true },
         actions = ModifyNoteActions(
             onBack = {
+                formattingController?.flushPendingCaptures()
                 val imm = context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
                 val view = (context as? android.app.Activity)?.currentFocus
                 if (view != null) imm.hideSoftInputFromWindow(view.windowToken, 0)
                 disableEditTexts()
                 viewModel.action(ModifyNoteIntention.BackPressed)
             },
-            onUndo = { viewModel.action(ModifyNoteIntention.UndoContinuously) },
+            onUndo = {
+                formattingController?.flushPendingCaptures()
+                viewModel.action(ModifyNoteIntention.UndoContinuously)
+            },
             onUndoStop = { viewModel.action(ModifyNoteIntention.UndoStop) },
-            onRedo = { viewModel.action(ModifyNoteIntention.RedoContinuously) },
+            onRedo = {
+                formattingController?.flushPendingCaptures()
+                viewModel.action(ModifyNoteIntention.RedoContinuously)
+            },
             onRedoStop = { viewModel.action(ModifyNoteIntention.RedoStop) },
-            onSave = { viewModel.action(ModifyNoteIntention.SaveNote) },
+            onSave = {
+                formattingController?.flushPendingCaptures()
+                viewModel.action(ModifyNoteIntention.SaveNote)
+            },
             onMenuClick = { viewModel.action(ModifyNoteIntention.OpenMenu) },
             onSearch = { query ->
                 val sh = searchHelper ?: return@ModifyNoteActions
@@ -219,9 +274,14 @@ fun ModifyNoteScreen(
             onRevealSearch = { viewModel.action(ModifyNoteIntention.RevealSearch) },
             onDelete = { viewModel.action(ModifyNoteIntention.RemoveNote(noteId, displayDialog = true)) },
             onTitleChanged = { viewModel.action(ModifyNoteIntention.TitleChanged(it)) },
-            onContentChanged = { viewModel.action(ModifyNoteIntention.ContentChanged(it)) },
-            onTitleFocused = { viewModel.action(ModifyNoteIntention.GotFocus(ViewFocus.TitleFocused)) },
-            onContentFocused = { viewModel.action(ModifyNoteIntention.GotFocus(ViewFocus.ContentFocused)) },
+            onTitleFocused = {
+                contentFocused = false
+                viewModel.action(ModifyNoteIntention.GotFocus(ViewFocus.TitleFocused))
+            },
+            onContentFocused = {
+                contentFocused = true
+                viewModel.action(ModifyNoteIntention.GotFocus(ViewFocus.ContentFocused))
+            },
             onTitleEditTextReady = { editText ->
                 titleEditTextRef = editText
                 val content = contentEditTextRef
@@ -236,6 +296,26 @@ fun ModifyNoteScreen(
             },
             onContentEditTextReady = { editText ->
                 contentEditTextRef = editText
+                // Instantiate + attach the formatting controller exactly once
+                // for this EditText. The controller pushes captured snapshots
+                // into the VM via ContentChanged and active-state into local
+                // state for toolbar highlighting.
+                if (formattingController == null) {
+                    val controller = FormattingController(
+                        editText = editText,
+                        onSnapshotCaptured = { snapshot, oldCursorAnchor ->
+                            viewModel.updateContentNow(snapshot, oldCursorAnchor)
+                        },
+                        onActiveStateChanged = { state ->
+                            activeFormattingState = state
+                        },
+                    )
+                    controller.attach()
+                    formattingController = controller
+                    // Apply the initial snapshot if already loaded by the VM.
+                    val initial = viewModel.data.content.value
+                    if (initial != null) controller.applySnapshot(initial)
+                }
                 val title = titleEditTextRef
                 if (title != null && searchHelper == null) {
                     searchHelper = SearchHelper(context, title, editText) { matchText ->
@@ -268,6 +348,22 @@ private fun DisplayModifyNoteScreen(
     searchMatchText: String,
     showSearchNav: Boolean,
     initialSearchQuery: String,
+    showFormattingToolbar: Boolean,
+    formattingActiveState: FormattingActiveState,
+    showMoreModal: Boolean,
+    onMoreModalDismiss: () -> Unit,
+    onToggleBold: () -> Unit,
+    onToggleItalic: () -> Unit,
+    onToggleUnderline: () -> Unit,
+    onToggleStrikethrough: () -> Unit,
+    onToggleH1: () -> Unit,
+    onToggleH2: () -> Unit,
+    onToggleBullet: () -> Unit,
+    onToggleNumbered: () -> Unit,
+    onColorClick: () -> Unit,
+    onColorSelected: (Int?) -> Unit,
+    onClearFormatting: () -> Unit,
+    onMoreClick: () -> Unit,
     actions: ModifyNoteActions,
 ) {
     val isSaveEnabled by viewData.isSaveEnabled.observeAsState(false)
@@ -429,11 +525,38 @@ private fun DisplayModifyNoteScreen(
                 .padding(horizontal = 20.dp),
             viewData = viewData,
             onTitleChanged = actions.onTitleChanged,
-            onContentChanged = actions.onContentChanged,
             onTitleFocused = actions.onTitleFocused,
             onContentFocused = actions.onContentFocused,
             onTitleEditTextReady = actions.onTitleEditTextReady,
             onContentEditTextReady = actions.onContentEditTextReady,
+        )
+
+        // Formatting toolbar — visible only when content editor has focus.
+        // Sits inside the imePadding column so it docks just above the keyboard.
+        if (showFormattingToolbar) {
+            FormattingToolbarSection(
+                activeState = formattingActiveState,
+                onBoldClick = onToggleBold,
+                onItalicClick = onToggleItalic,
+                onUnderlineClick = onToggleUnderline,
+                onStrikethroughClick = onToggleStrikethrough,
+                onH1Click = onToggleH1,
+                onH2Click = onToggleH2,
+                onBulletClick = onToggleBullet,
+                onNumberedClick = onToggleNumbered,
+                onColorClick = onColorClick,
+                onMoreClick = onMoreClick,
+            )
+        }
+    }
+
+    // Formatting "more" modal (color picker + clear formatting)
+    if (showMoreModal) {
+        FormattingMoreModal(
+            currentColor = formattingActiveState.color,
+            onColorSelected = onColorSelected,
+            onClearFormatting = onClearFormatting,
+            onDismiss = onMoreModalDismiss,
         )
     }
 
@@ -494,7 +617,7 @@ private fun DisplayModifyNoteScreen(
 
 private fun previewViewData() = ViewData(
     title = MutableLiveData("The Architecture of Midnight Silence"),
-    content = MutableLiveData("In the deep hours of the night..."),
+    content = MutableLiveData(EditorSnapshot(text = "In the deep hours of the night...")),
     isSaveEnabled = MutableLiveData(true),
     canUndo = MutableLiveData(true),
     canRedo = MutableLiveData(false),
@@ -507,7 +630,7 @@ private val noopActions = ModifyNoteActions(
     onSave = {}, onMenuClick = {}, onSearch = {}, onSearchNext = {},
     onSearchPrev = {}, onCancelSearch = {}, onClearSearch = {},
     onRevealSearch = {}, onDelete = {},
-    onTitleChanged = {}, onContentChanged = {},
+    onTitleChanged = {},
     onTitleFocused = {}, onContentFocused = {},
     onTitleEditTextReady = {}, onContentEditTextReady = {},
 )
@@ -524,6 +647,22 @@ private fun DisplayModifyNoteEditorPreview() {
             searchMatchText = "",
             showSearchNav = false,
             initialSearchQuery = "",
+            showFormattingToolbar = true,
+            formattingActiveState = FormattingActiveState(bold = true),
+            showMoreModal = false,
+            onMoreModalDismiss = {},
+            onToggleBold = {},
+            onToggleItalic = {},
+            onToggleUnderline = {},
+            onToggleStrikethrough = {},
+            onToggleH1 = {},
+            onToggleH2 = {},
+            onToggleBullet = {},
+            onToggleNumbered = {},
+            onColorClick = {},
+            onColorSelected = {},
+            onClearFormatting = {},
+            onMoreClick = {},
             actions = noopActions,
         )
     }

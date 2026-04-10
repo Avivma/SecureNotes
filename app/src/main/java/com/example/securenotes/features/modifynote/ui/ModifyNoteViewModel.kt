@@ -12,9 +12,11 @@ import com.example.securenotes.features.modifynote.ui.state.ModifyNoteEvent
 import com.example.securenotes.features.modifynote.ui.state.ModifyNoteIntention
 import com.example.securenotes.features.modifynote.ui.state.ModifyNoteUiState
 import com.example.securenotes.features.modifynote.ui.utils.ContinuousButtonOperationManager
+import com.example.securenotes.features.modifynote.ui.utils.EditorSnapshot
 import com.example.securenotes.features.modifynote.ui.utils.ModifyNoteViewsManager
 import com.example.securenotes.features.modifynote.ui.utils.ModifyNoteViewsManager.ViewData
 import com.example.securenotes.features.modifynote.ui.utils.ModifyNoteViewsManager.ViewFocus
+import com.example.securenotes.shared.data.richtext.RichContent
 import com.example.securenotes.shared.domain.usecase.RecordNoteOpenedUseCase
 import com.example.securenotes.shared.removenote.domain.usecase.RemoveNoteUseCase
 import com.example.securenotes.shared.utils.Consts
@@ -45,7 +47,7 @@ class ModifyNoteViewModel @Inject constructor(
     private val _state = MutableStateFlow(ModifyNoteUiState())
     val state: StateFlow<ModifyNoteUiState> = _state.asStateFlow()
 
-    private val _event = MutableSharedFlow<ModifyNoteEvent>(extraBufferCapacity = 1)
+    private val _event = MutableSharedFlow<ModifyNoteEvent>(extraBufferCapacity = 16)
     val event: SharedFlow<ModifyNoteEvent> = _event.asSharedFlow()
 
     private val viewsManager = ModifyNoteViewsManager()
@@ -69,7 +71,7 @@ class ModifyNoteViewModel @Inject constructor(
                 is ModifyNoteIntention.Init -> init(intention.noteId, intention.searchText)
                 is ModifyNoteIntention.GotFocus -> gotFocus(intention.focusView)
                 is ModifyNoteIntention.TitleChanged -> titleChanged(intention.text)
-                is ModifyNoteIntention.ContentChanged -> contentChanged(intention.text)
+                is ModifyNoteIntention.ContentChanged -> contentChanged(intention.snapshot)
                 ModifyNoteIntention.SaveNote -> saveNote()
                 ModifyNoteIntention.MinimizedPressed -> { if (hasChangedOccurred()) saveNote() }
                 ModifyNoteIntention.BackPressed -> backPressed()
@@ -100,8 +102,28 @@ class ModifyNoteViewModel @Inject constructor(
         withContext(mainDispatcher) { viewsManager.title.update(text) }
     }
 
-    private suspend fun contentChanged(text: String) {
-        withContext(mainDispatcher) { viewsManager.content.update(text) }
+    /**
+     * Called directly from the FormattingController's callback (runs on main
+     * thread). Bypasses the async action dispatch so that `canUndo`,
+     * `hasChanged`, and `isSaveEnabled` update instantly — not after a
+     * coroutine round-trip.
+     *
+     * @param oldCursorAnchor If `>= 0`, the previous current snapshot's cursor
+     * is updated to this position before the new snapshot is pushed. The
+     * controller passes the cursor position captured in `beforeTextChanged`
+     * at the start of a typing burst, so undoing all the way back restores
+     * the cursor where the user actually started typing.
+     */
+    @androidx.annotation.MainThread
+    fun updateContentNow(snapshot: EditorSnapshot, oldCursorAnchor: Int = -1) {
+        if (oldCursorAnchor >= 0) {
+            viewsManager.anchorContentCursor(oldCursorAnchor)
+        }
+        viewsManager.content.update(snapshot)
+    }
+
+    private suspend fun contentChanged(snapshot: EditorSnapshot) {
+        withContext(mainDispatcher) { viewsManager.content.update(snapshot) }
     }
 
     private suspend fun fetchData(searchText: String) {
@@ -109,7 +131,12 @@ class ModifyNoteViewModel @Inject constructor(
         try {
             val note: ModifyNoteModel? = getNoteUseCase(currentNoteId)
             if (note != null) {
-                setData(note.title, note.content, note.updatedAt, note.createdAt)
+                val initialSnapshot = EditorSnapshot(
+                    text = note.content.text,
+                    spans = note.content.spans,
+                )
+                setData(note.title, initialSnapshot, note.updatedAt, note.createdAt)
+                _event.emit(ModifyNoteEvent.ApplyContentSnapshot(initialSnapshot))
                 if (searchText.isNotEmpty()) {
                     delay(150) // avoid race-condition with search bar
                     _state.update { it.copy(isSearchBarVisible = true) }
@@ -181,14 +208,22 @@ class ModifyNoteViewModel @Inject constructor(
 
     private suspend fun undo() {
         withContext(mainDispatcher) { viewsManager.undo() }
+        emitContentSnapshotIfFocused()
     }
 
     private suspend fun redo() {
         withContext(mainDispatcher) { viewsManager.redo() }
+        emitContentSnapshotIfFocused()
     }
 
     private fun undoContinuously() {
-        continuousUndoManager.start { viewsManager.undo() }
+        continuousUndoManager.start {
+            viewsManager.undo()
+            if (viewsManager.isContentFocused()) {
+                val snapshot = data.content.value ?: EditorSnapshot.EMPTY
+                _event.tryEmit(ModifyNoteEvent.ApplyContentSnapshot(snapshot))
+            }
+        }
     }
 
     private fun undoStop() {
@@ -196,11 +231,24 @@ class ModifyNoteViewModel @Inject constructor(
     }
 
     private fun redoContinuously() {
-        continuousRedoManager.start { viewsManager.redo() }
+        continuousRedoManager.start {
+            viewsManager.redo()
+            if (viewsManager.isContentFocused()) {
+                val snapshot = data.content.value ?: EditorSnapshot.EMPTY
+                _event.tryEmit(ModifyNoteEvent.ApplyContentSnapshot(snapshot))
+            }
+        }
     }
 
     private fun redoStop() {
         continuousRedoManager.stop()
+    }
+
+    private suspend fun emitContentSnapshotIfFocused() {
+        if (withContext(mainDispatcher) { viewsManager.isContentFocused() }) {
+            val snapshot = withContext(mainDispatcher) { data.content.value ?: EditorSnapshot.EMPTY }
+            _event.emit(ModifyNoteEvent.ApplyContentSnapshot(snapshot))
+        }
     }
 
     private suspend fun revealSearch() {
@@ -217,13 +265,16 @@ class ModifyNoteViewModel @Inject constructor(
 
     private fun isNoteIdValid(id: Int): Boolean = id != Consts.NO_ID
 
-    private fun getModelWithCurrentData() = ModifyNoteModel(
-        id = currentNoteId,
-        title = data.title.value.orEmpty(),
-        content = data.content.value.orEmpty(),
-        updatedAt = System.currentTimeMillis(),
-        createdAt = viewsManager.createdTimestamp
-    )
+    private fun getModelWithCurrentData(): ModifyNoteModel {
+        val snapshot = data.content.value ?: EditorSnapshot.EMPTY
+        return ModifyNoteModel(
+            id = currentNoteId,
+            title = data.title.value.orEmpty(),
+            content = RichContent(text = snapshot.text, spans = snapshot.spans),
+            updatedAt = System.currentTimeMillis(),
+            createdAt = viewsManager.createdTimestamp
+        )
+    }
 
     private suspend fun updateData(note: ModifyNoteModel) {
         withContext(mainDispatcher) {
@@ -232,7 +283,7 @@ class ModifyNoteViewModel @Inject constructor(
         }
     }
 
-    private suspend fun setData(title: String, content: String, updatedAt: Long, createdAt: Long) {
+    private suspend fun setData(title: String, content: EditorSnapshot, updatedAt: Long, createdAt: Long) {
         withContext(mainDispatcher) { viewsManager.set(title, content, updatedAt, createdAt) }
     }
 

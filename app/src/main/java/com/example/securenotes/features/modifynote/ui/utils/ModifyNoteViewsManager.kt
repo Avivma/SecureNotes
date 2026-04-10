@@ -11,7 +11,10 @@ import com.example.securenotes.shared.ui.UndoableField
 import com.example.securenotes.shared.utils.formatHumanFriendlyShort
 
 @MainThread
-class ModifyNoteViewsManager(titleOrigin: String = "", contentOrigin: String = "") {
+class ModifyNoteViewsManager(
+    titleOrigin: String = "",
+    contentOrigin: EditorSnapshot = EditorSnapshot.EMPTY,
+) {
     val title = UndoableField(titleOrigin)
     val content = UndoableField(contentOrigin)
     private val isSaveEnabled: MediatorLiveData<Boolean> = MediatorLiveData(false)
@@ -27,7 +30,7 @@ class ModifyNoteViewsManager(titleOrigin: String = "", contentOrigin: String = "
 
     data class ViewData(
         val title: LiveData<String>,
-        val content: LiveData<String>,
+        val content: LiveData<EditorSnapshot>,
         val isSaveEnabled: LiveData<Boolean>,
         val canRedo: LiveData<Boolean>,
         val canUndo: LiveData<Boolean>,
@@ -87,6 +90,25 @@ class ModifyNoteViewsManager(titleOrigin: String = "", contentOrigin: String = "
         }
     }
 
+    fun isContentFocused(): Boolean = focusView is ContentFocused
+
+    /**
+     * Stamp the cursor position onto the current content snapshot in place.
+     * Used by the formatting controller at the start of each typing burst so
+     * that undoing all the way back restores the cursor to where the user
+     * actually started typing — not to (0,0).
+     *
+     * Because [EditorSnapshot.equals] ignores cursor, this neither enables
+     * the save button nor pushes a new undo entry.
+     */
+    fun anchorContentCursor(cursor: Int) {
+        val current = content.current.value ?: return
+        if (current.cursorStart == cursor && current.cursorEnd == cursor) return
+        content.replaceCurrentInPlace(
+            current.copy(cursorStart = cursor, cursorEnd = cursor)
+        )
+    }
+
     fun gotFocus(focusView: ViewFocus) {
         this.focusView = focusView
         updateCanRedo(focusView)
@@ -109,7 +131,7 @@ class ModifyNoteViewsManager(titleOrigin: String = "", contentOrigin: String = "
         }
     }
 
-    fun set(titleOrigin: String, contentOrigin: String, updatedAt: Long, createdAt: Long) {
+    fun set(titleOrigin: String, contentOrigin: EditorSnapshot, updatedAt: Long, createdAt: Long) {
         modifiedTimestamp = updatedAt
         createdTimestamp = createdAt
         title.set(titleOrigin)

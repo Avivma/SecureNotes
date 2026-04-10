@@ -30,11 +30,12 @@ interface NoteDao {
         UPDATE notes
         SET title = :title,
             content = :content,
+            plainContent = :plainContent,
             lastModified = :lastModified
         WHERE id = :id
         """
     )
-    suspend fun updateNote(id: Int, title: String, content: String, lastModified: Long): Int
+    suspend fun updateNote(id: Int, title: String, content: String, plainContent: String, lastModified: Long): Int
 
     @Query("DELETE FROM notes WHERE id = :noteId")
     suspend fun deleteNote(noteId: Int): Int
@@ -54,6 +55,6 @@ interface NoteDao {
     @Query("UPDATE $NOTE_TABLE_NAME SET sortOrder = sortOrder + 1 WHERE isFavorite = :isFavorite")
     suspend fun incrementSortOrders(isFavorite: Boolean)
 
-    @Query("SELECT * FROM notes WHERE title LIKE '%' || :query || '%' OR content LIKE '%' || :query || '%' ORDER BY lastModified DESC")
+    @Query("SELECT * FROM notes WHERE title LIKE '%' || :query || '%' OR plainContent LIKE '%' || :query || '%' ORDER BY lastModified DESC")
     suspend fun searchNotes(query: String): List<NoteEntity>
 }

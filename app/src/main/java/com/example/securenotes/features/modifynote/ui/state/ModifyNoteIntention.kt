@@ -1,12 +1,13 @@
 package com.example.securenotes.features.modifynote.ui.state
 
+import com.example.securenotes.features.modifynote.ui.utils.EditorSnapshot
 import com.example.securenotes.features.modifynote.ui.utils.ModifyNoteViewsManager.ViewFocus
 
 sealed class ModifyNoteIntention {
     data class Init(val noteId: Int, val searchText: String = "") : ModifyNoteIntention()
     data class GotFocus(val focusView: ViewFocus) : ModifyNoteIntention()
     data class TitleChanged(val text: String) : ModifyNoteIntention()
-    data class ContentChanged(val text: String) : ModifyNoteIntention()
+    data class ContentChanged(val snapshot: EditorSnapshot) : ModifyNoteIntention()
     object SaveNote : ModifyNoteIntention()
     object BackPressed : ModifyNoteIntention()
     object MinimizedPressed : ModifyNoteIntention()

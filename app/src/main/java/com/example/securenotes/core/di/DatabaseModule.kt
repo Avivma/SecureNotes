@@ -33,13 +33,13 @@ object DatabaseModule {
             context,
             NoteDatabase::class.java,
             SPKeys.DATABASE_NAME
-        ).addMigrations(NoteDatabase.MIGRATION_1_2, NoteDatabase.MIGRATION_2_3)
+        ).addMigrations(NoteDatabase.MIGRATION_1_2, NoteDatabase.MIGRATION_2_3, NoteDatabase.MIGRATION_3_4)
         .addCallback(object : RoomDatabase.Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) {
                 super.onCreate(db)
                 CoroutineScope(Dispatchers.IO).launch {
-                    noteDaoProvider.get().insertNote(NoteEntity(title = "Note 1", content = "Content 1"))
-                    noteDaoProvider.get().insertNote(NoteEntity(title = "Note 2", content = "Content 2"))
+                    noteDaoProvider.get().insertNote(NoteEntity(title = "Note 1", content = "Content 1", plainContent = "Content 1"))
+                    noteDaoProvider.get().insertNote(NoteEntity(title = "Note 2", content = "Content 2", plainContent = "Content 2"))
                 }
             }
         }).build()

@@ -46,25 +46,33 @@ private fun cursorAfterChange(oldText: String, newText: String): Int {
     return if (newText.length > oldText.length) i + (newText.length - oldText.length) else i
 }
 
+/**
+ * Note editor section: title + content fields.
+ *
+ * **Title** is still a plain `AppCompatEditText` with an inline text watcher
+ * and the diff-based cursor restore (`cursorAfterChange`) for undo/redo.
+ *
+ * **Content** is a [FormatAwareEditText]. It is NOT wired here — the parent
+ * screen owns a [com.example.securenotes.features.modifynote.ui.utils.FormattingController]
+ * which it attaches to the EditText via [onContentEditTextReady]. The
+ * controller installs its own `TextWatcher` and handles snapshot capture +
+ * apply. We just create the view and report it.
+ */
 @Composable
 fun NoteEditorSection(
     modifier: Modifier = Modifier,
     viewData: ViewData,
     onTitleChanged: (String) -> Unit,
-    onContentChanged: (String) -> Unit,
     onTitleFocused: () -> Unit,
     onContentFocused: () -> Unit,
     onTitleEditTextReady: (EditText) -> Unit,
-    onContentEditTextReady: (EditText) -> Unit,
+    onContentEditTextReady: (FormatAwareEditText) -> Unit,
 ) {
     val titleFromVm by viewData.title.observeAsState("")
-    val contentFromVm by viewData.content.observeAsState("")
 
     var suppressTitleUpdate by remember { mutableStateOf(false) }
-    var suppressContentUpdate by remember { mutableStateOf(false) }
 
     val titleViewRef = remember { mutableStateOf<AppCompatEditText?>(null) }
-    val contentViewRef = remember { mutableStateOf<AppCompatEditText?>(null) }
 
     LaunchedEffect(titleFromVm) {
         val view = titleViewRef.value ?: return@LaunchedEffect
@@ -74,17 +82,6 @@ fun NoteEditorSection(
             view.setText(titleFromVm)
             view.setSelection(cursorAfterChange(oldText, titleFromVm))
             suppressTitleUpdate = false
-        }
-    }
-
-    LaunchedEffect(contentFromVm) {
-        val view = contentViewRef.value ?: return@LaunchedEffect
-        val oldText = view.text.toString()
-        if (oldText != contentFromVm) {
-            suppressContentUpdate = true
-            view.setText(contentFromVm)
-            view.setSelection(cursorAfterChange(oldText, contentFromVm))
-            suppressContentUpdate = false
         }
     }
 
@@ -124,7 +121,9 @@ fun NoteEditorSection(
 
         Spacer(Modifier.height(8.dp))
 
-        // Content field (EditText inside ScrollView for proper scroll buffer)
+        // Content field (FormatAwareEditText inside ScrollView for proper scroll buffer).
+        // The FormattingController owned by the parent screen attaches its own
+        // TextWatcher; we do NOT install one here.
         AndroidView(
             modifier = Modifier
                 .fillMaxWidth()
@@ -135,7 +134,7 @@ fun NoteEditorSection(
                 val density = ctx.resources.displayMetrics.density
                 val bottomPaddingPx = (160 * density).toInt() // static scroll buffer
 
-                val editText = AppCompatEditText(ctx).apply {
+                val editText = FormatAwareEditText(ctx).apply {
                     layoutParams = ViewGroup.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -148,15 +147,9 @@ fun NoteEditorSection(
                     gravity = Gravity.TOP or Gravity.START
                     setPadding(paddingLeft, paddingTop, paddingRight, bottomPaddingPx)
 
-                    addTextChangedListener { editable ->
-                        if (!suppressContentUpdate) {
-                            onContentChanged(editable?.toString() ?: "")
-                        }
-                    }
                     setOnFocusChangeListener { _, hasFocus ->
                         if (hasFocus) onContentFocused()
                     }
-                    contentViewRef.value = this
                     onContentEditTextReady(this)
                 }
 
