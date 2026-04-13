@@ -45,5 +45,18 @@ When I write **"update md file '<name>'"**, do the following:
    Modify(2) at: 12/4/2026 Sun 14:02
    ```
 
+### "write plan"
+When writing an implementation plan, do the following:
+1. Base folder: `D:\programing\android\projects\SecureNotes\.claude\plans`
+2. Create a parent folder named after the current git branch, with `/` replaced by `-` and no spaces (same convention as md files).
+3. Create a `.md` file inside that folder. File name format: `(i)<branch-sanitized>--<topic>.md` — no spaces anywhere in the name. `i` is the 1-based index of plan files already in the folder + 1.
+   - Example: `(1)v3-3.4-rich_editor--refactor-toolbar.md`
+4. The first line of the file must be a pretty timestamp in 24-hour format:
+   `Created at: D/M/YYYY DDD HH:mm` (e.g., `Created at: 12/3/2026 Thurs 4:55`)
+5. Then write the plan content.
+
+## Timezone
+All timestamps in md files and plan files must use **Jerusalem time** (Asia/Jerusalem, IDT UTC+3 / IST UTC+2).
+
 ### "/init"
 When I run `/init`, read all files in `D:\programing\android\projects\SecureNotes\.claude\mds`, summarize the context loaded from previous sessions, and confirm you are ready to work on SecureNotes.
