@@ -1,4 +1,4 @@
-package com.example.securenotes.features.modifynote.ui.components
+package com.example.securenotes.features.modifynote.ui.editor
 
 import android.content.Context
 import android.util.AttributeSet

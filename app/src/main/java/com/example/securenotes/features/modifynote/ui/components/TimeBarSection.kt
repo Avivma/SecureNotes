@@ -122,7 +122,7 @@ private fun TimeBarPreview() {
         TimeBarSection(
             viewData = ViewData(
                 title = MutableLiveData(""),
-                content = MutableLiveData(com.example.securenotes.features.modifynote.ui.utils.EditorSnapshot.EMPTY),
+                content = MutableLiveData(com.example.securenotes.features.modifynote.ui.editor.model.EditorSnapshot.EMPTY),
                 isSaveEnabled = MutableLiveData(true),
                 canUndo = MutableLiveData(false),
                 canRedo = MutableLiveData(false),

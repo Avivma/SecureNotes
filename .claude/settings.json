@@ -11,6 +11,29 @@
           }
         ]
       }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node D:/programing/android/projects/SecureNotes/.claude/hooks/daja.js prompt",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|NotebookEdit|Bash|PowerShell|Agent|Workflow",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node D:/programing/android/projects/SecureNotes/.claude/hooks/daja.js tool",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   },
   "permissions": {

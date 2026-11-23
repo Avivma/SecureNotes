@@ -1,5 +1,6 @@
 package com.example.securenotes.features.modifynote.ui.utils
 
+import com.example.securenotes.features.modifynote.ui.editor.model.EditorSnapshot
 import androidx.annotation.MainThread
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MediatorLiveData

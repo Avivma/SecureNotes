@@ -1,6 +1,6 @@
 package com.example.securenotes.features.modifynote.ui.state
 
-import com.example.securenotes.features.modifynote.ui.utils.EditorSnapshot
+import com.example.securenotes.features.modifynote.ui.editor.model.EditorSnapshot
 import com.example.securenotes.features.modifynote.ui.utils.ModifyNoteViewsManager.ViewFocus
 
 sealed class ModifyNoteIntention {

@@ -1,5 +1,6 @@
 package com.example.securenotes.features.modifynote.ui.components
 
+import com.example.securenotes.features.modifynote.ui.editor.FormatAwareEditText
 import android.graphics.Typeface
 import android.util.TypedValue
 import android.view.Gravity
@@ -53,7 +54,7 @@ private fun cursorAfterChange(oldText: String, newText: String): Int {
  * and the diff-based cursor restore (`cursorAfterChange`) for undo/redo.
  *
  * **Content** is a [FormatAwareEditText]. It is NOT wired here — the parent
- * screen owns a [com.example.securenotes.features.modifynote.ui.utils.FormattingController]
+ * screen owns a [com.example.securenotes.features.modifynote.ui.editor.FormattingController]
  * which it attaches to the EditText via [onContentEditTextReady]. The
  * controller installs its own `TextWatcher` and handles snapshot capture +
  * apply. We just create the view and report it.
@@ -103,6 +104,7 @@ fun NoteEditorSection(
                     setBackgroundColor(android.graphics.Color.TRANSPARENT)
                     setSingleLine(false)
                     maxLines = 3
+                    textDirection = android.view.View.TEXT_DIRECTION_ANY_RTL
 
                     addTextChangedListener { editable ->
                         if (!suppressTitleUpdate) {
@@ -145,6 +147,7 @@ fun NoteEditorSection(
                     setHintTextColor(hintArgb)
                     setBackgroundColor(android.graphics.Color.TRANSPARENT)
                     gravity = Gravity.TOP or Gravity.START
+                    textDirection = android.view.View.TEXT_DIRECTION_ANY_RTL
                     setPadding(paddingLeft, paddingTop, paddingRight, bottomPaddingPx)
 
                     setOnFocusChangeListener { _, hasFocus ->

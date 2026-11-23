@@ -12,10 +12,11 @@ import com.example.securenotes.features.modifynote.ui.state.ModifyNoteEvent
 import com.example.securenotes.features.modifynote.ui.state.ModifyNoteIntention
 import com.example.securenotes.features.modifynote.ui.state.ModifyNoteUiState
 import com.example.securenotes.features.modifynote.ui.utils.ContinuousButtonOperationManager
-import com.example.securenotes.features.modifynote.ui.utils.EditorSnapshot
+import com.example.securenotes.features.modifynote.ui.editor.model.EditorSnapshot
 import com.example.securenotes.features.modifynote.ui.utils.ModifyNoteViewsManager
 import com.example.securenotes.features.modifynote.ui.utils.ModifyNoteViewsManager.ViewData
 import com.example.securenotes.features.modifynote.ui.utils.ModifyNoteViewsManager.ViewFocus
+import com.example.securenotes.shared.data.richtext.MarkerMigration
 import com.example.securenotes.shared.data.richtext.RichContent
 import com.example.securenotes.shared.domain.usecase.RecordNoteOpenedUseCase
 import com.example.securenotes.shared.removenote.domain.usecase.RemoveNoteUseCase
@@ -131,9 +132,12 @@ class ModifyNoteViewModel @Inject constructor(
         try {
             val note: ModifyNoteModel? = getNoteUseCase(currentNoteId)
             if (note != null) {
+                // Migrate legacy span-based Bold/Underline/Bullet/Ordered
+                // to text-embedded markers (*...*,  _..._, "- ", "N. ")
+                val migrated = MarkerMigration.migrate(note.content)
                 val initialSnapshot = EditorSnapshot(
-                    text = note.content.text,
-                    spans = note.content.spans,
+                    text = migrated.text,
+                    spans = migrated.spans,
                 )
                 setData(note.title, initialSnapshot, note.updatedAt, note.createdAt)
                 _event.emit(ModifyNoteEvent.ApplyContentSnapshot(initialSnapshot))

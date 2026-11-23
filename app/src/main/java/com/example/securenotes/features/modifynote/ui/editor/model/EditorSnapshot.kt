@@ -1,4 +1,4 @@
-package com.example.securenotes.features.modifynote.ui.utils
+package com.example.securenotes.features.modifynote.ui.editor.model
 
 import com.example.securenotes.shared.data.richtext.SpanData
 
