@@ -6,6 +6,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
+import com.example.securenotes.features.backup.ui.screen.BackupScreen
 import com.example.securenotes.features.biometric.ui.compose.BiometricScreen
 import com.example.securenotes.features.home.ui.screen.HomeScreen
 import com.example.securenotes.features.modifynote.ui.screen.ModifyNoteScreen
@@ -34,6 +35,9 @@ fun AppNavGraph(navController: NavHostController) {
         composable<ScreensRoute.Search> {
             SearchScreen(viewModel = hiltViewModel())
         }
+        composable<ScreensRoute.Backup> {
+            BackupScreen(viewModel = hiltViewModel())
+        }
     }
 }
 
@@ -50,4 +54,6 @@ sealed class ScreensRoute {
     ) : ScreensRoute()
     @Serializable
     data object Search : ScreensRoute()
+    @Serializable
+    data object Backup : ScreensRoute()
 }

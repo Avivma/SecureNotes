@@ -32,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.securenotes.features.allnotes.ui.screen.AllNotesScreen
+import com.example.securenotes.features.backup.ui.components.DriveStatusButton
 import com.example.securenotes.features.recent.ui.screen.RecentScreen
 import com.example.securenotes.navigation.Navigation
 import com.example.securenotes.shared.ui.locals.LocalNavigationViewModel
@@ -82,6 +83,7 @@ fun HomeScreen() {
                     letterSpacing = (-0.5).sp,
                     modifier = Modifier.weight(1f),
                 )
+                DriveStatusButton(onClick = { navigationViewModel.navigateTo(Navigation.ToBackup) })
                 IconButton(onClick = { navigationViewModel.navigateTo(Navigation.ToSearch) }) {
                     Icon(Icons.Default.Search, contentDescription = "Search", tint = Nocturne.primary)
                 }

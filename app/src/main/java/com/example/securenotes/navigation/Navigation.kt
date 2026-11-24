@@ -10,5 +10,6 @@ sealed class Navigation {
         val searchText: String = ""
     ) : Navigation()
     data object ToSearch : Navigation()
+    data object ToBackup : Navigation()
     data object Back : Navigation()
 }

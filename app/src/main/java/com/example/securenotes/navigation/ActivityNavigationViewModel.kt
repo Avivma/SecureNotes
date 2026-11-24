@@ -30,6 +30,7 @@ class ActivityNavigationViewModel @Inject constructor() : ViewModel() {
                 popUpTo(ScreensRoute.Main) { inclusive = false }
             }
             Navigation.ToSearch -> nav.navigate(ScreensRoute.Search)
+            Navigation.ToBackup -> nav.navigate(ScreensRoute.Backup)
             Navigation.Back -> nav.popBackStack()
         }
     }

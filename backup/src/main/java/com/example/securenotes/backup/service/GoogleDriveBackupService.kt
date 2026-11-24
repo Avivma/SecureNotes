@@ -1,0 +1,112 @@
+package com.example.securenotes.backup.service
+
+import com.example.securenotes.backup.auth.DriveAuthManager
+import com.example.securenotes.backup.drive.DriveRestClient
+import com.example.securenotes.backup.model.BackupException
+import com.example.securenotes.backup.model.BackupException.Reason
+import com.example.securenotes.backup.store.BackupPrefs
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
+
+class GoogleDriveBackupService(
+    private val auth: DriveAuthManager,
+    private val prefs: BackupPrefs,
+) : DriveBackupService {
+
+    private val drive = DriveRestClient()
+
+    private val _status = MutableStateFlow(readStatus())
+    override val status: StateFlow<BackupStatus> = _status.asStateFlow()
+
+    override fun refreshStatus() {
+        _status.value = readStatus()
+    }
+
+    override suspend fun setFolderName(name: String) = withContext(Dispatchers.IO) {
+        val newName = name.trim()
+        if (newName.isEmpty() || newName == folderName()) return@withContext
+        val folderId = prefs.folderId
+        if (folderId != null) {
+            val token = auth.accessToken()
+            if (drive.folderExists(token, folderId)) drive.rename(token, folderId, newName)
+        }
+        prefs.folderName = newName
+        _status.value = readStatus()
+    }
+
+    override suspend fun prepareFolder(): Boolean = withContext(Dispatchers.IO) {
+        val token = auth.accessToken()
+        val known = prefs.folderId
+        if (known != null && drive.folderExists(token, known)) return@withContext false
+        // A folder from an earlier connection is reused, so reconnecting does not create a second one.
+        prefs.folderId = drive.findFolder(token, folderName()) ?: drive.createFolder(token, folderName())
+        true
+    }
+
+    override suspend fun upload(files: List<BackupFile>, onProgress: (Int, Int) -> Unit): BatchResult =
+        withContext(Dispatchers.IO) {
+            if (files.isEmpty()) return@withContext BatchResult(emptySet(), emptySet(), null)
+            val token = auth.accessToken()
+            val folderId = folderId()
+            val existing = drive.listFiles(token, folderId).filter { it.appId != null }.associateBy { it.appId }
+            val byId = files.associateBy { it.id }
+            var done = 0
+            runBatch(byId.keys) { id ->
+                val file = byId.getValue(id)
+                val fileName = file.name + FILE_EXTENSION
+                val driveFile = existing[id]
+                if (driveFile == null) {
+                    drive.createFile(token, folderId, fileName, id, file.data)
+                } else {
+                    drive.updateFile(token, driveFile.id, fileName, file.data)
+                }
+                onProgress(++done, files.size)
+            }
+        }
+
+    override suspend fun delete(ids: Collection<String>): BatchResult = withContext(Dispatchers.IO) {
+        if (ids.isEmpty()) return@withContext BatchResult(emptySet(), emptySet(), null)
+        val token = auth.accessToken()
+        val existing = drive.listFiles(token, folderId()).filter { it.appId != null }.associateBy { it.appId }
+        runBatch(ids) { id -> existing[id]?.let { drive.trash(token, it.id) } }
+    }
+
+    override fun markBackupFinished() {
+        prefs.lastBackupAt = System.currentTimeMillis()
+        _status.value = readStatus()
+    }
+
+    /** Runs [action] per id. Stops at the first failure that would repeat for every file. */
+    private inline fun runBatch(ids: Collection<String>, action: (String) -> Unit): BatchResult {
+        val succeeded = mutableSetOf<String>()
+        val failed = mutableSetOf<String>()
+        for (id in ids) {
+            try {
+                action(id)
+                succeeded += id
+            } catch (e: BackupException) {
+                if (e.reason != Reason.UNKNOWN) return BatchResult(succeeded, failed, stoppedBy = e)
+                failed += id
+            }
+        }
+        return BatchResult(succeeded, failed, stoppedBy = null)
+    }
+
+    private fun folderId(): String =
+        prefs.folderId ?: throw BackupException(Reason.UNKNOWN, "prepareFolder() was not called")
+
+    private fun folderName(): String = prefs.folderName ?: DEFAULT_FOLDER_NAME
+
+    private fun readStatus() = BackupStatus(
+        folderName = folderName(),
+        lastBackupAt = prefs.lastBackupAt.takeIf { it > 0 },
+    )
+
+    private companion object {
+        const val DEFAULT_FOLDER_NAME = "SecureNotes Backup"
+        const val FILE_EXTENSION = ".note"
+    }
+}

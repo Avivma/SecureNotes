@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "SecureNotes"
 include(":app")
+include(":backup")

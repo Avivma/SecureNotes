@@ -46,6 +46,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":backup"))
     implementation(libs.kotlin.stdlib)
     implementation(libs.core.ktx)
     implementation(libs.appcompat)
