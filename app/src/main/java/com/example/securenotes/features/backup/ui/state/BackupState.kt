@@ -15,6 +15,10 @@ data class BackupState(
     val pendingChanges: Int = 0,
     /** Set while a backup or a restore runs. */
     val transfer: TransferProgress? = null,
+    /** The last failure, kept on screen until the next action. */
+    val errorMessage: String? = null,
+    /** True right after connecting when Drive already holds a backup this install never made. */
+    val isRestoreOffered: Boolean = false,
 ) {
     val isTransferring: Boolean get() = transfer != null
 }
@@ -35,6 +39,8 @@ sealed class BackupIntention {
     data object BackUpNow : BackupIntention()
 
     data object Restore : BackupIntention()
+
+    data object DismissRestoreOffer : BackupIntention()
 }
 
 sealed class BackupEvent {

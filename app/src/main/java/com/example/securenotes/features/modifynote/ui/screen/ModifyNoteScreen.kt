@@ -348,8 +348,6 @@ private fun DisplayModifyNoteScreen(
     val modifiedText by viewData.modified.observeAsState("")
     val createdText by viewData.created.observeAsState("")
     var showAboutDialog by remember { mutableStateOf(false) }
-    var driveConnected by remember { mutableStateOf(false) }
-    var showDriveDialog by remember { mutableStateOf(false) }
 
     val showUndoRedo = canUndo || canRedo
 
@@ -371,16 +369,6 @@ private fun DisplayModifyNoteScreen(
             IconButton(onClick = actions.onBack) {
                 Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Nocturne.primary)
             }
-            Text(
-                text = if (driveConnected) "Drive Connected" else "Not Connected",
-                color = if (driveConnected) Nocturne.primary else Nocturne.onSurfaceVariant,
-                fontSize = 18.sp,
-                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                letterSpacing = (-0.5).sp,
-                modifier = if (!driveConnected) Modifier.pointerInput(Unit) {
-                    detectTapGestures { showDriveDialog = true }
-                } else Modifier,
-            )
             Spacer(Modifier.weight(1f))
 
             // Undo / Redo (conditionally visible)
@@ -550,33 +538,6 @@ private fun DisplayModifyNoteScreen(
             confirmButton = {
                 TextButton(onClick = { showAboutDialog = false }) {
                     Text("Close", color = Nocturne.primary)
-                }
-            },
-        )
-    }
-
-    // Drive connection dialog
-    if (showDriveDialog) {
-        AlertDialog(
-            onDismissRequest = { showDriveDialog = false },
-            containerColor = Nocturne.surfaceContainerHigh,
-            title = {
-                Text("Google Drive", color = Nocturne.onSurface)
-            },
-            text = {
-                Text("Connecting to Drive...", color = Nocturne.onSurfaceVariant, fontSize = 14.sp)
-            },
-            dismissButton = {
-                TextButton(onClick = { showDriveDialog = false }) {
-                    Text("Cancel", color = Nocturne.onSurfaceVariant)
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    driveConnected = true
-                    showDriveDialog = false
-                }) {
-                    Text("OK", color = Nocturne.primary)
                 }
             },
         )

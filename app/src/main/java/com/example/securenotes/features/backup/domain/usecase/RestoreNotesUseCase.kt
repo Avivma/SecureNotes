@@ -4,7 +4,18 @@ import com.example.securenotes.features.backup.domain.model.RestorePlan
 import com.example.securenotes.features.backup.domain.model.RestoreResult
 import com.example.securenotes.features.backup.domain.repository.LocalBackupStore
 import com.example.securenotes.features.backup.domain.repository.RemoteBackupStore
+import kotlinx.coroutines.flow.first
 import javax.inject.Inject
+
+/**
+ * True when it makes sense to offer a restore right after connecting: this
+ * install never backed up, and the Drive folder already holds a backup (a new
+ * phone, or the app was reinstalled).
+ */
+class ShouldOfferRestoreUseCase @Inject constructor(private val remote: RemoteBackupStore) {
+    suspend operator fun invoke(): Boolean =
+        remote.observeDestination().first().lastBackupAt == null && remote.hasBackup()
+}
 
 /**
  * "Restore": reads every note from the Drive folder and merges it into the

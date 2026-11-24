@@ -25,6 +25,9 @@ interface RemoteBackupStore {
 
     suspend fun delete(uuids: Collection<String>): RemoteBatch
 
+    /** True if the Drive folder already holds a backup. */
+    suspend fun hasBackup(): Boolean
+
     /** Reads every note in the backup folder. Throws `NO_BACKUP_FOUND` if there is no folder. */
     suspend fun download(onProgress: (done: Int, total: Int) -> Unit): RemoteNotes
 

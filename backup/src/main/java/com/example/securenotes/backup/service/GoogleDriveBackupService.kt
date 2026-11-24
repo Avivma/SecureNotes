@@ -95,6 +95,12 @@ class GoogleDriveBackupService(
         DownloadResult(files, failed)
     }
 
+    override suspend fun backupExists(): Boolean = withContext(Dispatchers.IO) {
+        val token = auth.accessToken()
+        val folderId = existingFolderId(token) ?: return@withContext false
+        drive.listFiles(token, folderId).any { it.appId != null }
+    }
+
     /**
      * The backup folder if it exists in Drive, without creating it. On a fresh
      * install the id is unknown, so the folder is looked up by name and remembered.

@@ -66,6 +66,9 @@ interface DriveBackupService {
      */
     suspend fun downloadAll(onProgress: (done: Int, total: Int) -> Unit = { _, _ -> }): DownloadResult
 
+    /** True if the backup folder exists in Drive and holds at least one file. Creates nothing. */
+    suspend fun backupExists(): Boolean
+
     /** Re-reads [status] from storage, e.g. after the account was disconnected. */
     fun refreshStatus()
 

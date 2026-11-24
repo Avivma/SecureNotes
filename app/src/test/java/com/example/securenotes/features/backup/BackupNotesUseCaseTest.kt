@@ -9,6 +9,7 @@ import com.example.securenotes.features.backup.domain.repository.LocalBackupStor
 import com.example.securenotes.features.backup.domain.repository.RemoteBackupStore
 import com.example.securenotes.features.backup.domain.usecase.BackupNotesUseCase
 import com.example.securenotes.features.backup.domain.usecase.RestoreNotesUseCase
+import com.example.securenotes.features.backup.domain.usecase.ShouldOfferRestoreUseCase
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
@@ -88,6 +89,18 @@ class BackupNotesUseCaseTest {
     }
 
     @Test
+    fun restoreIsOffered_onlyWhenDriveHasABackup_andThisInstallNeverBackedUp() = runBlocking {
+        val shouldOffer = ShouldOfferRestoreUseCase(remote)
+        assertFalse("empty Drive", shouldOffer())
+
+        remote.inDrive += note("a")
+        assertTrue("backup in Drive, none made here", shouldOffer())
+
+        remote.lastBackupAt = 123L
+        assertFalse("this install already backed up", shouldOffer())
+    }
+
+    @Test
     fun nothingChanged_isReportedAsNothingToDo() = runBlocking {
         assertTrue(backUp().nothingToDo)
     }
@@ -132,7 +145,8 @@ class BackupNotesUseCaseTest {
         /** Upload this many notes, then fail with a network error. */
         var stopAfter: Int? = null
 
-        override fun observeDestination(): Flow<BackupDestination> = flowOf(BackupDestination("f", null))
+        var lastBackupAt: Long? = null
+        override fun observeDestination(): Flow<BackupDestination> = flowOf(BackupDestination("f", lastBackupAt))
         override suspend fun setFolderName(name: String) = Unit
         override suspend fun prepare() = folderIsNew
         override suspend fun upload(notes: List<BackupNote>, onProgress: (Int, Int) -> Unit): RemoteBatch {
@@ -145,6 +159,7 @@ class BackupNotesUseCaseTest {
             deleteCalls += uuids
             return RemoteBatch(uuids.toSet(), emptySet(), null)
         }
+        override suspend fun hasBackup() = inDrive.isNotEmpty()
         override suspend fun download(onProgress: (Int, Int) -> Unit) = RemoteNotes(inDrive, unreadable = 0)
         override fun markBackupFinished() {
             finished = true

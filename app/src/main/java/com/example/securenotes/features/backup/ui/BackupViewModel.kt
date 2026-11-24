@@ -18,6 +18,7 @@ import com.example.securenotes.features.backup.domain.usecase.ObserveDriveAccoun
 import com.example.securenotes.features.backup.domain.usecase.ObservePendingBackupChangesUseCase
 import com.example.securenotes.features.backup.domain.usecase.RenameBackupFolderUseCase
 import com.example.securenotes.features.backup.domain.usecase.RestoreNotesUseCase
+import com.example.securenotes.features.backup.domain.usecase.ShouldOfferRestoreUseCase
 import com.example.securenotes.features.backup.ui.state.BackupEvent
 import com.example.securenotes.features.backup.ui.state.BackupIntention
 import com.example.securenotes.features.backup.ui.state.BackupState
@@ -48,6 +49,7 @@ class BackupViewModel @Inject constructor(
     private val renameBackupFolder: RenameBackupFolderUseCase,
     private val backupNotes: BackupNotesUseCase,
     private val restoreNotes: RestoreNotesUseCase,
+    private val shouldOfferRestore: ShouldOfferRestoreUseCase,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(BackupState())
@@ -81,25 +83,37 @@ class BackupViewModel @Inject constructor(
             is BackupIntention.RenameFolder -> runBusy { renameBackupFolder(intention.name) }
             BackupIntention.BackUpNow -> transfer(isRestore = false) { onProgress -> messageFor(backupNotes(onProgress)) }
             BackupIntention.Restore -> transfer(isRestore = true) { onProgress -> messageFor(restoreNotes(onProgress)) }
+            BackupIntention.DismissRestoreOffer -> _state.update { it.copy(isRestoreOffered = false) }
         }
     }
 
     private suspend fun connect() {
         when (val outcome = connectDrive()) {
-            is ConnectOutcome.Connected -> showMessage("Connected as ${outcome.email}")
+            is ConnectOutcome.Connected -> onConnected(outcome.email)
             is ConnectOutcome.NeedsUserConsent -> _event.emit(BackupEvent.LaunchConsent(outcome.intentSender))
         }
     }
 
     private suspend fun finishConnect(data: Intent?) {
-        val email = finishConnectDrive(data)
+        onConnected(finishConnectDrive(data))
+    }
+
+    private suspend fun onConnected(email: String) {
         showMessage("Connected as $email")
+        // A failed check only means no offer; the Restore button is still there.
+        val offer = try {
+            shouldOfferRestore()
+        } catch (e: DriveFailureException) {
+            L.e("$TAG - restore offer check ${e.failure}", e.cause)
+            false
+        }
+        if (offer) _state.update { it.copy(isRestoreOffered = true) }
     }
 
     /** Runs a backup or restore with the progress bar on; [run] returns the message to show at the end. */
     private fun transfer(isRestore: Boolean, run: suspend (onProgress: (Int, Int) -> Unit) -> String) {
         if (_state.value.isBusy || _state.value.isTransferring) return
-        _state.update { it.copy(transfer = TransferProgress(isRestore)) }
+        _state.update { it.copy(transfer = TransferProgress(isRestore), errorMessage = null, isRestoreOffered = false) }
         viewModelScope.launch {
             try {
                 val message = run { done, total ->
@@ -108,7 +122,7 @@ class BackupViewModel @Inject constructor(
                 showMessage(message)
             } catch (e: DriveFailureException) {
                 L.e("$TAG - ${if (isRestore) "restore" else "backup"} ${e.failure}", e.cause)
-                showMessage(messageFor(e.failure, e))
+                showError(messageFor(e.failure, e))
             } finally {
                 _state.update { it.copy(transfer = null) }
             }
@@ -118,13 +132,14 @@ class BackupViewModel @Inject constructor(
     /** Runs [block] with the busy indicator on, and reports failures as messages. */
     private fun runBusy(block: suspend () -> Unit) {
         if (_state.value.isBusy || _state.value.isTransferring) return
-        _state.update { it.copy(isBusy = true) }
+        _state.update { it.copy(isBusy = true, errorMessage = null) }
         viewModelScope.launch {
             try {
                 block()
             } catch (e: DriveFailureException) {
                 L.e("$TAG - ${e.failure}", e.cause)
-                showMessage(messageFor(e.failure, e))
+                // Closing Google's consent screen is the user's choice, not an error to keep on screen.
+                if (e.failure == DriveFailure.CANCELLED) showMessage(messageFor(e.failure, e)) else showError(messageFor(e.failure, e))
             } finally {
                 _state.update { it.copy(isBusy = false) }
             }
@@ -132,6 +147,9 @@ class BackupViewModel @Inject constructor(
     }
 
     private suspend fun showMessage(message: String) = _event.emit(BackupEvent.ShowMessage(message))
+
+    /** Failures stay on the screen: a toast is too short for "why" and is gone before it is read. */
+    private fun showError(message: String) = _state.update { it.copy(errorMessage = message) }
 
     private fun messageFor(result: BackupResult): String {
         val done = listOfNotNull(
@@ -141,9 +159,14 @@ class BackupViewModel @Inject constructor(
         return when {
             result.nothingToDo -> "Everything is already backed up"
             result.isComplete -> "Backup finished: $done"
-            result.stoppedBy != null ->
-                "Backup stopped: ${messageFor(result.stoppedBy, null)}" + if (done.isEmpty()) "" else " ($done so far)"
-            else -> "Backup finished, but ${result.failed} notes failed. Try again."
+            result.stoppedBy != null -> {
+                showError("Backup stopped: ${messageFor(result.stoppedBy, null)}")
+                if (done.isEmpty()) "Backup stopped" else "Backup stopped ($done so far)"
+            }
+            else -> {
+                showError("${result.failed} notes could not be backed up. Tap Back up now to try again.")
+                "Backup finished with problems"
+            }
         }
     }
 

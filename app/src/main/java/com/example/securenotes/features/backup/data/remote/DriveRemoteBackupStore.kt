@@ -35,6 +35,8 @@ class DriveRemoteBackupStore @Inject constructor(
     override suspend fun delete(uuids: Collection<String>): RemoteBatch =
         translatingFailures { service.delete(uuids).toRemoteBatch() }
 
+    override suspend fun hasBackup(): Boolean = translatingFailures { service.backupExists() }
+
     override suspend fun download(onProgress: (Int, Int) -> Unit): RemoteNotes = translatingFailures {
         val downloaded = service.downloadAll(onProgress)
         val notes = downloaded.files.mapNotNull { file ->

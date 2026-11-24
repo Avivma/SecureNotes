@@ -89,6 +89,7 @@ fun BackupScreen(viewModel: BackupViewModel) {
         onRenameFolder = { viewModel.action(BackupIntention.RenameFolder(it)) },
         onBackUpNow = { viewModel.action(BackupIntention.BackUpNow) },
         onRestore = { viewModel.action(BackupIntention.Restore) },
+        onDismissRestoreOffer = { viewModel.action(BackupIntention.DismissRestoreOffer) },
     )
 }
 
@@ -101,6 +102,7 @@ private fun BackupContent(
     onRenameFolder: (String) -> Unit,
     onBackUpNow: () -> Unit,
     onRestore: () -> Unit,
+    onDismissRestoreOffer: () -> Unit,
 ) {
     var confirmDisconnect by remember { mutableStateOf(false) }
     var confirmRestore by remember { mutableStateOf(false) }
@@ -135,6 +137,15 @@ private fun BackupContent(
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
         )
 
+        if (state.errorMessage != null) {
+            Text(
+                text = state.errorMessage,
+                color = Nocturne.error,
+                fontSize = 14.sp,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+            )
+        }
+
         if (state.connectedEmail != null) {
             BackupCard(
                 state = state,
@@ -146,11 +157,21 @@ private fun BackupContent(
         }
     }
 
-    if (confirmRestore) {
+    // Shown when the user taps Restore, or offered right after connecting to a Drive that has a backup.
+    if (confirmRestore || state.isRestoreOffered) {
+        val dismiss = {
+            confirmRestore = false
+            onDismissRestoreOffer()
+        }
         AlertDialog(
-            onDismissRequest = { confirmRestore = false },
+            onDismissRequest = dismiss,
             containerColor = Nocturne.surfaceContainerHigh,
-            title = { Text("Restore from Drive?", color = Nocturne.onSurface) },
+            title = {
+                Text(
+                    text = if (state.isRestoreOffered) "Backup found in your Drive. Restore it?" else "Restore from Drive?",
+                    color = Nocturne.onSurface,
+                )
+            },
             text = {
                 Text(
                     "Notes from \"${state.folderName}\" are merged into the notes on this phone:\n\n" +
@@ -164,12 +185,14 @@ private fun BackupContent(
             },
             confirmButton = {
                 TextButton(onClick = {
-                    confirmRestore = false
+                    dismiss()
                     onRestore()
                 }) { Text("Restore", color = Nocturne.primary) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmRestore = false }) { Text("Cancel", color = Nocturne.onSurfaceVariant) }
+                TextButton(onClick = dismiss) {
+                    Text(if (state.isRestoreOffered) "Not now" else "Cancel", color = Nocturne.onSurfaceVariant)
+                }
             },
         )
     }
@@ -405,7 +428,7 @@ private fun BusyIndicator() {
 @Preview
 @Composable
 private fun BackupNotConnectedPreview() {
-    BackupContent(BackupState(), onBack = {}, onConnect = {}, onDisconnect = {}, onRenameFolder = {}, onBackUpNow = {}, onRestore = {})
+    BackupContent(BackupState(), onBack = {}, onConnect = {}, onDisconnect = {}, onRenameFolder = {}, onBackUpNow = {}, onRestore = {}, onDismissRestoreOffer = {})
 }
 
 @Preview
@@ -417,6 +440,7 @@ private fun BackupConnectedPreview() {
             folderName = "SecureNotes Backup",
             pendingChanges = 3,
             transfer = TransferProgress(isRestore = false, done = 1, total = 3),
+            errorMessage = "Backup stopped: No internet connection. Try again.",
         ),
         onBack = {},
         onConnect = {},
@@ -424,5 +448,6 @@ private fun BackupConnectedPreview() {
         onRenameFolder = {},
         onBackUpNow = {},
         onRestore = {},
+        onDismissRestoreOffer = {},
     )
 }
