@@ -50,5 +50,6 @@ internal fun BackupException.toDriveFailure(): DriveFailure = when (reason) {
     BackupException.Reason.CANCELLED -> DriveFailure.CANCELLED
     BackupException.Reason.NETWORK -> DriveFailure.NETWORK
     BackupException.Reason.STORAGE_FULL -> DriveFailure.STORAGE_FULL
+    BackupException.Reason.NO_BACKUP -> DriveFailure.NO_BACKUP_FOUND
     BackupException.Reason.UNKNOWN -> DriveFailure.UNKNOWN
 }

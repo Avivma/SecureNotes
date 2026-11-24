@@ -3,10 +3,12 @@ package com.example.securenotes.features.backup.data.remote
 import com.example.securenotes.backup.service.BackupFile
 import com.example.securenotes.backup.service.BatchResult
 import com.example.securenotes.backup.service.DriveBackupService
+import com.example.securenotes.core.utils.L
 import com.example.securenotes.features.backup.data.dto.BackupNoteCodec
 import com.example.securenotes.features.backup.domain.model.BackupDestination
 import com.example.securenotes.features.backup.domain.model.BackupNote
 import com.example.securenotes.features.backup.domain.model.RemoteBatch
+import com.example.securenotes.features.backup.domain.model.RemoteNotes
 import com.example.securenotes.features.backup.domain.repository.RemoteBackupStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -33,6 +35,16 @@ class DriveRemoteBackupStore @Inject constructor(
     override suspend fun delete(uuids: Collection<String>): RemoteBatch =
         translatingFailures { service.delete(uuids).toRemoteBatch() }
 
+    override suspend fun download(onProgress: (Int, Int) -> Unit): RemoteNotes = translatingFailures {
+        val downloaded = service.downloadAll(onProgress)
+        val notes = downloaded.files.mapNotNull { file ->
+            runCatching { BackupNoteCodec.decode(file.data) }
+                .onFailure { L.e("$TAG - unreadable backup file ${file.name}", it) }
+                .getOrNull()
+        }
+        RemoteNotes(notes, unreadable = downloaded.failedCount + (downloaded.files.size - notes.size))
+    }
+
     override fun markBackupFinished() = service.markBackupFinished()
 
     private fun BatchResult.toRemoteBatch() = RemoteBatch(succeededIds, failedIds, stoppedBy?.toDriveFailure())
@@ -45,5 +57,6 @@ class DriveRemoteBackupStore @Inject constructor(
         val UNSAFE_FILE_CHARS = Regex("""[\\/:*?"<>|\p{Cntrl}]+""")
         const val MAX_FILE_NAME_LENGTH = 80
         const val UNTITLED = "Untitled"
+        const val TAG = "DriveRemoteBackupStore"
     }
 }

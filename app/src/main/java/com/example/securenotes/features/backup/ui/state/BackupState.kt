@@ -13,14 +13,14 @@ data class BackupState(
     val lastBackupAt: Long? = null,
     /** Notes changed or deleted since the last backup. */
     val pendingChanges: Int = 0,
-    /** Set while a backup runs. */
-    val backupProgress: BackupProgress? = null,
+    /** Set while a backup or a restore runs. */
+    val transfer: TransferProgress? = null,
 ) {
-    val isBackingUp: Boolean get() = backupProgress != null
+    val isTransferring: Boolean get() = transfer != null
 }
 
-/** [total] is 0 until the backup knows how many notes it will upload. */
-data class BackupProgress(val done: Int = 0, val total: Int = 0)
+/** [total] is 0 until the number of notes to move is known. */
+data class TransferProgress(val isRestore: Boolean, val done: Int = 0, val total: Int = 0)
 
 sealed class BackupIntention {
     data object Connect : BackupIntention()
@@ -33,6 +33,8 @@ sealed class BackupIntention {
     data class RenameFolder(val name: String) : BackupIntention()
 
     data object BackUpNow : BackupIntention()
+
+    data object Restore : BackupIntention()
 }
 
 sealed class BackupEvent {

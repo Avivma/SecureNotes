@@ -3,6 +3,7 @@ package com.example.securenotes.features.backup.domain.repository
 import com.example.securenotes.features.backup.domain.model.BackupDestination
 import com.example.securenotes.features.backup.domain.model.BackupNote
 import com.example.securenotes.features.backup.domain.model.RemoteBatch
+import com.example.securenotes.features.backup.domain.model.RemoteNotes
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -23,6 +24,9 @@ interface RemoteBackupStore {
     suspend fun upload(notes: List<BackupNote>, onProgress: (done: Int, total: Int) -> Unit): RemoteBatch
 
     suspend fun delete(uuids: Collection<String>): RemoteBatch
+
+    /** Reads every note in the backup folder. Throws `NO_BACKUP_FOUND` if there is no folder. */
+    suspend fun download(onProgress: (done: Int, total: Int) -> Unit): RemoteNotes
 
     /** Records that a complete backup finished now. */
     fun markBackupFinished()

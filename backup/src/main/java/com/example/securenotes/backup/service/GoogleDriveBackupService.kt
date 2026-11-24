@@ -74,6 +74,37 @@ class GoogleDriveBackupService(
         runBatch(ids) { id -> existing[id]?.let { drive.trash(token, it.id) } }
     }
 
+    override suspend fun downloadAll(onProgress: (Int, Int) -> Unit): DownloadResult = withContext(Dispatchers.IO) {
+        val token = auth.accessToken()
+        val folderId = existingFolderId(token)
+            ?: throw BackupException(Reason.NO_BACKUP, "No backup folder named \"${folderName()}\" in Drive")
+        val driveFiles = drive.listFiles(token, folderId).filter { it.appId != null }
+        val files = mutableListOf<BackupFile>()
+        var failed = 0
+        driveFiles.forEachIndexed { index, driveFile ->
+            try {
+                val name = driveFile.name.removeSuffix(FILE_EXTENSION)
+                files += BackupFile(driveFile.appId!!, name, drive.download(token, driveFile.id))
+            } catch (e: BackupException) {
+                // A problem that would repeat for every file ends the restore; nothing was changed yet.
+                if (e.reason != Reason.UNKNOWN) throw e
+                failed++
+            }
+            onProgress(index + 1, driveFiles.size)
+        }
+        DownloadResult(files, failed)
+    }
+
+    /**
+     * The backup folder if it exists in Drive, without creating it. On a fresh
+     * install the id is unknown, so the folder is looked up by name and remembered.
+     */
+    private fun existingFolderId(token: String): String? {
+        val known = prefs.folderId
+        if (known != null && drive.folderExists(token, known)) return known
+        return drive.findFolder(token, folderName())?.also { prefs.folderId = it }
+    }
+
     override fun markBackupFinished() {
         prefs.lastBackupAt = System.currentTimeMillis()
         _status.value = readStatus()

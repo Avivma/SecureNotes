@@ -8,6 +8,7 @@ import com.example.securenotes.features.backup.domain.model.BackupResult
 import com.example.securenotes.features.backup.domain.model.ConnectOutcome
 import com.example.securenotes.features.backup.domain.model.DriveFailure
 import com.example.securenotes.features.backup.domain.model.DriveFailureException
+import com.example.securenotes.features.backup.domain.model.RestoreResult
 import com.example.securenotes.features.backup.domain.usecase.BackupNotesUseCase
 import com.example.securenotes.features.backup.domain.usecase.ConnectDriveUseCase
 import com.example.securenotes.features.backup.domain.usecase.DisconnectDriveUseCase
@@ -16,10 +17,11 @@ import com.example.securenotes.features.backup.domain.usecase.ObserveBackupDesti
 import com.example.securenotes.features.backup.domain.usecase.ObserveDriveAccountUseCase
 import com.example.securenotes.features.backup.domain.usecase.ObservePendingBackupChangesUseCase
 import com.example.securenotes.features.backup.domain.usecase.RenameBackupFolderUseCase
+import com.example.securenotes.features.backup.domain.usecase.RestoreNotesUseCase
 import com.example.securenotes.features.backup.ui.state.BackupEvent
 import com.example.securenotes.features.backup.ui.state.BackupIntention
-import com.example.securenotes.features.backup.ui.state.BackupProgress
 import com.example.securenotes.features.backup.ui.state.BackupState
+import com.example.securenotes.features.backup.ui.state.TransferProgress
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,6 +47,7 @@ class BackupViewModel @Inject constructor(
     private val disconnectDrive: DisconnectDriveUseCase,
     private val renameBackupFolder: RenameBackupFolderUseCase,
     private val backupNotes: BackupNotesUseCase,
+    private val restoreNotes: RestoreNotesUseCase,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(BackupState())
@@ -76,7 +79,8 @@ class BackupViewModel @Inject constructor(
                 showMessage("Google Drive disconnected")
             }
             is BackupIntention.RenameFolder -> runBusy { renameBackupFolder(intention.name) }
-            BackupIntention.BackUpNow -> backUpNow()
+            BackupIntention.BackUpNow -> transfer(isRestore = false) { onProgress -> messageFor(backupNotes(onProgress)) }
+            BackupIntention.Restore -> transfer(isRestore = true) { onProgress -> messageFor(restoreNotes(onProgress)) }
         }
     }
 
@@ -92,27 +96,28 @@ class BackupViewModel @Inject constructor(
         showMessage("Connected as $email")
     }
 
-    private fun backUpNow() {
-        if (_state.value.isBusy || _state.value.isBackingUp) return
-        _state.update { it.copy(backupProgress = BackupProgress()) }
+    /** Runs a backup or restore with the progress bar on; [run] returns the message to show at the end. */
+    private fun transfer(isRestore: Boolean, run: suspend (onProgress: (Int, Int) -> Unit) -> String) {
+        if (_state.value.isBusy || _state.value.isTransferring) return
+        _state.update { it.copy(transfer = TransferProgress(isRestore)) }
         viewModelScope.launch {
             try {
-                val result = backupNotes { done, total ->
-                    _state.update { it.copy(backupProgress = BackupProgress(done, total)) }
+                val message = run { done, total ->
+                    _state.update { it.copy(transfer = TransferProgress(isRestore, done, total)) }
                 }
-                showMessage(messageFor(result))
+                showMessage(message)
             } catch (e: DriveFailureException) {
-                L.e("$TAG - backup ${e.failure}", e.cause)
+                L.e("$TAG - ${if (isRestore) "restore" else "backup"} ${e.failure}", e.cause)
                 showMessage(messageFor(e.failure, e))
             } finally {
-                _state.update { it.copy(backupProgress = null) }
+                _state.update { it.copy(transfer = null) }
             }
         }
     }
 
     /** Runs [block] with the busy indicator on, and reports failures as messages. */
     private fun runBusy(block: suspend () -> Unit) {
-        if (_state.value.isBusy || _state.value.isBackingUp) return
+        if (_state.value.isBusy || _state.value.isTransferring) return
         _state.update { it.copy(isBusy = true) }
         viewModelScope.launch {
             try {
@@ -142,11 +147,25 @@ class BackupViewModel @Inject constructor(
         }
     }
 
+    private fun messageFor(result: RestoreResult): String {
+        val done = listOfNotNull(
+            result.added.takeIf { it > 0 }?.let { "$it added" },
+            result.updated.takeIf { it > 0 }?.let { "$it updated" },
+        ).joinToString(", ")
+        val unreadable = if (result.unreadable > 0) " (${result.unreadable} files could not be read)" else ""
+        return if (result.nothingChanged) {
+            "Nothing to restore: your notes are already up to date$unreadable"
+        } else {
+            "Restore finished: $done$unreadable"
+        }
+    }
+
     private fun messageFor(failure: DriveFailure, e: DriveFailureException?): String = when (failure) {
         DriveFailure.CANCELLED -> "Connection cancelled"
         DriveFailure.NETWORK -> "No internet connection. Try again."
         DriveFailure.NOT_CONNECTED -> "Google Drive access was removed. Connect again."
         DriveFailure.STORAGE_FULL -> "Your Google Drive storage is full."
+        DriveFailure.NO_BACKUP_FOUND -> "No backup folder \"${_state.value.folderName}\" was found in your Drive."
         // Shown with Google's detail: it names setup problems such as a wrong SHA-1.
         DriveFailure.UNKNOWN -> "Google Drive error" + (e?.cause?.message?.let { ": $it" } ?: "")
     }

@@ -49,8 +49,8 @@ import com.example.securenotes.R
 import com.example.securenotes.features.backup.ui.BackupViewModel
 import com.example.securenotes.features.backup.ui.state.BackupEvent
 import com.example.securenotes.features.backup.ui.state.BackupIntention
-import com.example.securenotes.features.backup.ui.state.BackupProgress
 import com.example.securenotes.features.backup.ui.state.BackupState
+import com.example.securenotes.features.backup.ui.state.TransferProgress
 import com.example.securenotes.navigation.Navigation
 import com.example.securenotes.shared.ui.locals.LocalNavigationViewModel
 import com.example.securenotes.shared.ui.messagehandler.ToastHandler
@@ -88,6 +88,7 @@ fun BackupScreen(viewModel: BackupViewModel) {
         onDisconnect = { viewModel.action(BackupIntention.Disconnect) },
         onRenameFolder = { viewModel.action(BackupIntention.RenameFolder(it)) },
         onBackUpNow = { viewModel.action(BackupIntention.BackUpNow) },
+        onRestore = { viewModel.action(BackupIntention.Restore) },
     )
 }
 
@@ -99,8 +100,10 @@ private fun BackupContent(
     onDisconnect: () -> Unit,
     onRenameFolder: (String) -> Unit,
     onBackUpNow: () -> Unit,
+    onRestore: () -> Unit,
 ) {
     var confirmDisconnect by remember { mutableStateOf(false) }
+    var confirmRestore by remember { mutableStateOf(false) }
     var isRenamingFolder by remember { mutableStateOf(false) }
 
     Column(
@@ -126,7 +129,7 @@ private fun BackupContent(
 
         DriveAccountCard(
             email = state.connectedEmail,
-            isBusy = state.isBusy || state.isBackingUp,
+            isBusy = state.isBusy || state.isTransferring,
             onConnect = onConnect,
             onDisconnect = { confirmDisconnect = true },
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
@@ -137,9 +140,38 @@ private fun BackupContent(
                 state = state,
                 onRenameFolder = { isRenamingFolder = true },
                 onBackUpNow = onBackUpNow,
+                onRestore = { confirmRestore = true },
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
             )
         }
+    }
+
+    if (confirmRestore) {
+        AlertDialog(
+            onDismissRequest = { confirmRestore = false },
+            containerColor = Nocturne.surfaceContainerHigh,
+            title = { Text("Restore from Drive?", color = Nocturne.onSurface) },
+            text = {
+                Text(
+                    "Notes from \"${state.folderName}\" are merged into the notes on this phone:\n\n" +
+                        "\u2022 Notes only in the backup are added.\n" +
+                        "\u2022 For notes in both places, the copy edited later is kept.\n" +
+                        "\u2022 Notes only on this phone are not touched.\n" +
+                        "\u2022 Notes you deleted since the last backup are not brought back.",
+                    color = Nocturne.onSurfaceVariant,
+                    fontSize = 14.sp,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmRestore = false
+                    onRestore()
+                }) { Text("Restore", color = Nocturne.primary) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmRestore = false }) { Text("Cancel", color = Nocturne.onSurfaceVariant) }
+            },
+        )
     }
 
     if (isRenamingFolder) {
@@ -240,10 +272,11 @@ private fun BackupCard(
     state: BackupState,
     onRenameFolder: () -> Unit,
     onBackUpNow: () -> Unit,
+    onRestore: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val progress = state.backupProgress
-    val canAct = !state.isBusy && !state.isBackingUp
+    val progress = state.transfer
+    val canAct = !state.isBusy && !state.isTransferring
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -288,7 +321,11 @@ private fun BackupCard(
                 )
             }
             Text(
-                text = if (progress.total > 0) "Backing up ${progress.done} of ${progress.total}" else "Preparing",
+                text = when {
+                    progress.total == 0 -> "Preparing"
+                    progress.isRestore -> "Downloading ${progress.done} of ${progress.total}"
+                    else -> "Backing up ${progress.done} of ${progress.total}"
+                },
                 color = Nocturne.onSurfaceVariant,
                 fontSize = 13.sp,
             )
@@ -303,6 +340,9 @@ private fun BackupCard(
             ),
         ) {
             Text("Back up now")
+        }
+        OutlinedButton(onClick = onRestore, enabled = canAct) {
+            Text("Restore from Drive", color = Nocturne.onSurfaceVariant)
         }
     }
 }
@@ -365,7 +405,7 @@ private fun BusyIndicator() {
 @Preview
 @Composable
 private fun BackupNotConnectedPreview() {
-    BackupContent(BackupState(), onBack = {}, onConnect = {}, onDisconnect = {}, onRenameFolder = {}, onBackUpNow = {})
+    BackupContent(BackupState(), onBack = {}, onConnect = {}, onDisconnect = {}, onRenameFolder = {}, onBackUpNow = {}, onRestore = {})
 }
 
 @Preview
@@ -376,12 +416,13 @@ private fun BackupConnectedPreview() {
             connectedEmail = "someone@gmail.com",
             folderName = "SecureNotes Backup",
             pendingChanges = 3,
-            backupProgress = BackupProgress(done = 1, total = 3),
+            transfer = TransferProgress(isRestore = false, done = 1, total = 3),
         ),
         onBack = {},
         onConnect = {},
         onDisconnect = {},
         onRenameFolder = {},
         onBackUpNow = {},
+        onRestore = {},
     )
 }

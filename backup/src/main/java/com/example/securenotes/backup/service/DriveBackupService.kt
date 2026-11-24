@@ -30,6 +30,12 @@ class BatchResult(
     val stoppedBy: BackupException?,
 )
 
+/** [failedCount] files could not be downloaded; the rest are in [files]. */
+class DownloadResult(
+    val files: List<BackupFile>,
+    val failedCount: Int,
+)
+
 /**
  * Stores files in one folder of the connected account's Google Drive.
  * Failures throw [BackupException] unless stated otherwise.
@@ -53,6 +59,12 @@ interface DriveBackupService {
 
     /** Moves the files with these ids to the Drive trash. Ids not in Drive count as succeeded. */
     suspend fun delete(ids: Collection<String>): BatchResult
+
+    /**
+     * Downloads every file of the backup folder, for a restore. Throws
+     * [BackupException.Reason.NO_BACKUP] if the folder does not exist in Drive.
+     */
+    suspend fun downloadAll(onProgress: (done: Int, total: Int) -> Unit = { _, _ -> }): DownloadResult
 
     /** Re-reads [status] from storage, e.g. after the account was disconnected. */
     fun refreshStatus()

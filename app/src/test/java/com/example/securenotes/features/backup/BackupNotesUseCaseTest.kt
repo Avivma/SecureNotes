@@ -4,9 +4,11 @@ import com.example.securenotes.features.backup.domain.model.BackupDestination
 import com.example.securenotes.features.backup.domain.model.BackupNote
 import com.example.securenotes.features.backup.domain.model.DriveFailure
 import com.example.securenotes.features.backup.domain.model.RemoteBatch
+import com.example.securenotes.features.backup.domain.model.RemoteNotes
 import com.example.securenotes.features.backup.domain.repository.LocalBackupStore
 import com.example.securenotes.features.backup.domain.repository.RemoteBackupStore
 import com.example.securenotes.features.backup.domain.usecase.BackupNotesUseCase
+import com.example.securenotes.features.backup.domain.usecase.RestoreNotesUseCase
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
@@ -62,6 +64,30 @@ class BackupNotesUseCaseTest {
     }
 
     @Test
+    fun restore_addsMissingNotes_updatesOlderOnes_andSkipsDeletedOnes() = runBlocking {
+        local.clean += listOf("same", "older-here")
+        local.deleted += "deleted-here"
+        remote.inDrive += listOf(
+            note("same"),
+            note("older-here").copy(lastModified = 9),
+            note("only-in-drive"),
+            note("deleted-here"),
+            // The same note twice: the later edit counts.
+            note("twice").copy(lastModified = 1, title = "old"),
+            note("twice").copy(lastModified = 5, title = "new"),
+        )
+
+        val result = RestoreNotesUseCase(local, remote)()
+
+        assertEquals(listOf("only-in-drive", "twice"), local.restoredInserts.map { it.uuid })
+        assertEquals("new", local.restoredInserts.last().title)
+        assertEquals(listOf("older-here"), local.restoredUpdates.map { it.uuid })
+        assertEquals(2, result.added)
+        assertEquals(1, result.updated)
+        assertEquals(1, result.keptLocal)
+    }
+
+    @Test
     fun nothingChanged_isReportedAsNothingToDo() = runBlocking {
         assertTrue(backUp().nothingToDo)
     }
@@ -88,7 +114,12 @@ class BackupNotesUseCaseTest {
         override suspend fun clearDeleted(uuids: Collection<String>) {
             deleted -= uuids.toSet()
         }
-        override suspend fun applyRestore(toInsert: List<BackupNote>, toUpdate: List<BackupNote>) = Unit
+        val restoredInserts = mutableListOf<BackupNote>()
+        val restoredUpdates = mutableListOf<BackupNote>()
+        override suspend fun applyRestore(toInsert: List<BackupNote>, toUpdate: List<BackupNote>) {
+            restoredInserts += toInsert
+            restoredUpdates += toUpdate
+        }
     }
 
     private class FakeRemote : RemoteBackupStore {
@@ -96,6 +127,7 @@ class BackupNotesUseCaseTest {
         val deleteCalls = mutableListOf<String>()
         var folderIsNew = false
         var finished = false
+        val inDrive = mutableListOf<BackupNote>()
 
         /** Upload this many notes, then fail with a network error. */
         var stopAfter: Int? = null
@@ -113,6 +145,7 @@ class BackupNotesUseCaseTest {
             deleteCalls += uuids
             return RemoteBatch(uuids.toSet(), emptySet(), null)
         }
+        override suspend fun download(onProgress: (Int, Int) -> Unit) = RemoteNotes(inDrive, unreadable = 0)
         override fun markBackupFinished() {
             finished = true
         }

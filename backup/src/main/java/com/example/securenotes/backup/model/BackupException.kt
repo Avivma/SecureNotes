@@ -19,6 +19,9 @@ class BackupException(
         /** No internet, or Google could not be reached. */
         NETWORK,
 
+        /** Restore found no backup folder in the connected Drive. */
+        NO_BACKUP,
+
         /** The Google Drive storage is full. */
         STORAGE_FULL,
 

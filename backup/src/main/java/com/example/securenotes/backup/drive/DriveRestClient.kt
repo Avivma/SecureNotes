@@ -11,6 +11,7 @@ import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.io.IOException
+import java.security.MessageDigest
 
 /** A file in the backup folder. [appId] is the id the app attached to it (a note's uuid). */
 internal data class DriveFile(val id: String, val name: String, val appId: String?)
@@ -85,17 +86,19 @@ internal class DriveRestClient(private val http: OkHttpClient = OkHttpClient()) 
             .put("name", name)
             .put("parents", org.json.JSONArray().put(folderId))
             .put("appProperties", JSONObject().put(APP_ID_PROPERTY, appId))
-        val request = Request.Builder().url("$UPLOAD_URL?uploadType=multipart").authorized(token)
+        val request = Request.Builder().url("$UPLOAD_URL?uploadType=multipart&$UPLOAD_FIELDS").authorized(token)
             .post(multipart(metadata, content))
             .build()
-        return execute(request).getString("id")
+        val stored = execute(request)
+        verifyStored(stored, content)
+        return stored.getString("id")
     }
 
     fun updateFile(token: String, fileId: String, name: String, content: ByteArray) {
-        val request = Request.Builder().url("$UPLOAD_URL/$fileId?uploadType=multipart").authorized(token)
+        val request = Request.Builder().url("$UPLOAD_URL/$fileId?uploadType=multipart&$UPLOAD_FIELDS").authorized(token)
             .patch(multipart(JSONObject().put("name", name), content))
             .build()
-        execute(request)
+        verifyStored(execute(request), content)
     }
 
     /** Moves the file to the Drive trash, where the user can still recover it for 30 days. */
@@ -112,6 +115,22 @@ internal class DriveRestClient(private val http: OkHttpClient = OkHttpClient()) 
     }
 
     // ── Internals ───────────────────────────────────────────────────────
+
+    /**
+     * Drive answers an upload with the MD5 of what it stored. Comparing it with
+     * the MD5 of what was sent proves the file arrived complete and unchanged,
+     * so "success" is not taken on trust.
+     */
+    private fun verifyStored(stored: JSONObject, sent: ByteArray) {
+        val storedMd5 = stored.optString("md5Checksum")
+        val sentMd5 = MessageDigest.getInstance("MD5").digest(sent).joinToString("") { "%02x".format(it) }
+        if (!storedMd5.equals(sentMd5, ignoreCase = true)) {
+            throw BackupException(
+                Reason.UNKNOWN,
+                "Google Drive stored different content than was sent (checksum $storedMd5, expected $sentMd5)",
+            )
+        }
+    }
 
     private fun multipart(metadata: JSONObject, content: ByteArray): RequestBody =
         MultipartBody.Builder()
@@ -160,6 +179,8 @@ internal class DriveRestClient(private val http: OkHttpClient = OkHttpClient()) 
     private companion object {
         const val FILES_URL = "https://www.googleapis.com/drive/v3/files"
         const val UPLOAD_URL = "https://www.googleapis.com/upload/drive/v3/files"
+        /** What an upload answers with: the file id and the checksum of the stored content. */
+        const val UPLOAD_FIELDS = "fields=id,md5Checksum"
         const val FOLDER_MIME = "application/vnd.google-apps.folder"
 
         /** Name of the hidden per-file property holding the app's id for the file. */

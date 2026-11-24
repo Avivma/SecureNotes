@@ -16,6 +16,7 @@ enum class DriveFailure {
     CANCELLED,
     NETWORK,
     STORAGE_FULL,
+    NO_BACKUP_FOUND,
     UNKNOWN,
 }
 
