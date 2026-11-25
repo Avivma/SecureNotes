@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.example.securenotes.shared.ui.components.NoteActions
 import com.example.securenotes.shared.ui.components.NoteCard
 import com.example.securenotes.shared.ui.model.UiNote
 import com.example.securenotes.shared.ui.theme.Nocturne
@@ -20,6 +21,7 @@ fun RecentNotesList(
     notes: List<UiNote>,
     onEditNote: (UiNote) -> Unit,
     onToggleFavorite: (UiNote) -> Unit,
+    noteActions: (UiNote) -> NoteActions,
 ) {
     if (notes.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -38,6 +40,7 @@ fun RecentNotesList(
                 note = note,
                 onClick = { onEditNote(note) },
                 onFavoriteClick = { onToggleFavorite(note) },
+                actions = noteActions(note),
             )
         }
     }

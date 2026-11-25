@@ -22,6 +22,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import com.example.securenotes.shared.ui.components.NoteActions
 import com.example.securenotes.shared.ui.components.NoteCard
 import com.example.securenotes.shared.ui.model.UiNote
 import kotlin.math.roundToInt
@@ -37,6 +38,7 @@ fun DraggableNoteList(
     onReorderRegular: (List<Int>) -> Unit,
     onEditNote: (UiNote) -> Unit,
     onToggleFavorite: (UiNote) -> Unit,
+    noteActions: (UiNote) -> NoteActions,
 ) {
     val favItems = remember { favoriteNotes.toMutableStateList() }
     val regItems = remember { regularNotes.toMutableStateList() }
@@ -124,6 +126,7 @@ fun DraggableNoteList(
                         isFavoriteSection = true,
                         showDragHandle = true,
                         dragHandleModifier = handleDragModifier(note, DragSection.FAVORITES),
+                        actions = noteActions(note),
                     )
                 }
             }
@@ -146,6 +149,7 @@ fun DraggableNoteList(
                     isFavoriteSection = false,
                     showDragHandle = true,
                     dragHandleModifier = handleDragModifier(note, DragSection.REGULAR),
+                    actions = noteActions(note),
                 )
             }
         }

@@ -8,6 +8,8 @@ import com.example.securenotes.features.recent.domain.usecase.ObserveRecentNotes
 import com.example.securenotes.features.recent.ui.state.RecentEvent
 import com.example.securenotes.features.recent.ui.state.RecentIntention
 import com.example.securenotes.features.recent.ui.state.RecentState
+import com.example.securenotes.shared.domain.usecase.DuplicateNoteUseCase
+import com.example.securenotes.shared.domain.usecase.RenameNoteUseCase
 import com.example.securenotes.shared.domain.usecase.ToggleFavoriteUseCase
 import com.example.securenotes.shared.removenote.domain.usecase.RemoveNoteUseCase
 import com.example.securenotes.shared.ui.model.UiNote
@@ -29,6 +31,8 @@ class RecentViewModel @Inject constructor(
     @IODispatcher private val ioDispatcher: CoroutineDispatcher,
     private val observeRecentNotesUseCase: ObserveRecentNotesUseCase,
     private val toggleFavoriteUseCase: ToggleFavoriteUseCase,
+    private val duplicateNoteUseCase: DuplicateNoteUseCase,
+    private val renameNoteUseCase: RenameNoteUseCase,
     private val removeNoteUseCase: RemoveNoteUseCase,
 ) : ViewModel() {
 
@@ -55,6 +59,14 @@ class RecentViewModel @Inject constructor(
                 is RecentIntention.EditNote -> _event.emit(RecentEvent.NavigateToModifyNote(intention.note.id))
                 is RecentIntention.RemoveNote -> removeNote(intention.note, intention.displayDialog)
                 is RecentIntention.ToggleFavorite -> toggleFavoriteUseCase(intention.note.id, !intention.note.isFavorite)
+                is RecentIntention.RenameNote -> {
+                    val renamed = renameNoteUseCase(intention.note.id, intention.title)
+                    if (!renamed) _event.emit(RecentEvent.ShowMessage("Failed to rename note"))
+                }
+                is RecentIntention.DuplicateNote -> {
+                    val duplicated = duplicateNoteUseCase(intention.note.id)
+                    _event.emit(RecentEvent.ShowMessage(if (duplicated) "Note duplicated" else "Failed to duplicate note"))
+                }
             }
         }
     }

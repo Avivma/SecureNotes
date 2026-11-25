@@ -9,6 +9,8 @@ import com.example.securenotes.features.allnotes.domain.usecase.ReorderNotesUseC
 import com.example.securenotes.features.allnotes.ui.state.AllNotesEvent
 import com.example.securenotes.features.allnotes.ui.state.AllNotesIntention
 import com.example.securenotes.features.allnotes.ui.state.AllNotesState
+import com.example.securenotes.shared.domain.usecase.DuplicateNoteUseCase
+import com.example.securenotes.shared.domain.usecase.RenameNoteUseCase
 import com.example.securenotes.shared.domain.usecase.ToggleFavoriteUseCase
 import com.example.securenotes.shared.removenote.domain.usecase.RemoveNoteUseCase
 import com.example.securenotes.shared.ui.model.UiNote
@@ -31,6 +33,8 @@ class AllNotesViewModel @Inject constructor(
     private val observeAllNotesUseCase: ObserveAllNotesUseCase,
     private val reorderNotesUseCase: ReorderNotesUseCase,
     private val toggleFavoriteUseCase: ToggleFavoriteUseCase,
+    private val duplicateNoteUseCase: DuplicateNoteUseCase,
+    private val renameNoteUseCase: RenameNoteUseCase,
     private val removeNoteUseCase: RemoveNoteUseCase,
 ) : ViewModel() {
 
@@ -60,6 +64,14 @@ class AllNotesViewModel @Inject constructor(
                 is AllNotesIntention.EditNote -> _event.emit(AllNotesEvent.NavigateToModifyNote(intention.note.id))
                 is AllNotesIntention.RemoveNote -> removeNote(intention.note, intention.displayDialog)
                 is AllNotesIntention.ToggleFavorite -> toggleFavoriteUseCase(intention.note.id, !intention.note.isFavorite)
+                is AllNotesIntention.RenameNote -> {
+                    val renamed = renameNoteUseCase(intention.note.id, intention.title)
+                    if (!renamed) _event.emit(AllNotesEvent.ShowMessage("Failed to rename note"))
+                }
+                is AllNotesIntention.DuplicateNote -> {
+                    val duplicated = duplicateNoteUseCase(intention.note.id)
+                    _event.emit(AllNotesEvent.ShowMessage(if (duplicated) "Note duplicated" else "Failed to duplicate note"))
+                }
                 is AllNotesIntention.ReorderFavorites -> reorderNotesUseCase(intention.noteIds)
                 is AllNotesIntention.ReorderRegular -> reorderNotesUseCase(intention.noteIds)
             }

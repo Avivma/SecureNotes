@@ -39,6 +39,34 @@ interface NoteDao {
     )
     suspend fun updateNote(id: Int, title: String, content: String, plainContent: String, lastModified: Long): Int
 
+    @Query("UPDATE notes SET title = :title, lastModified = :lastModified, needsBackup = 1 WHERE id = :id")
+    suspend fun updateTitle(id: Int, title: String, lastModified: Long): Int
+
+    /**
+     * Inserts a copy of the note right beneath it, in the same section
+     * (favorites or others). The section is renumbered so the order is exact
+     * even where two notes shared a sort order. Returns the copy's id, or
+     * `null` if the note no longer exists.
+     */
+    @Transaction
+    suspend fun duplicateNote(noteId: Int, title: String, now: Long): Long? {
+        val original = getNote(noteId) ?: return null
+        val copyId = insertNote(
+            NoteEntity(
+                title = title,
+                content = original.content,
+                plainContent = original.plainContent,
+                lastModified = now,
+                createdAt = now,
+                isFavorite = original.isFavorite,
+            )
+        )
+        val section = getNotesByFavoriteStatus(original.isFavorite).map { it.id }.filter { it != copyId.toInt() }
+        val ordered = section.toMutableList().apply { add(indexOf(noteId) + 1, copyId.toInt()) }
+        ordered.forEachIndexed { index, id -> updateSortOrder(id, index) }
+        return copyId
+    }
+
     /** Deletes the note and leaves a tombstone so the next Drive backup deletes it there too. */
     @Transaction
     suspend fun deleteNote(noteId: Int): Int {

@@ -56,6 +56,12 @@ class NoteRepositoryImp @Inject constructor(
         )
     }
 
+    override suspend fun duplicateNote(noteId: Int, title: String, createdAt: Long): Boolean =
+        noteDao.duplicateNote(noteId, title, createdAt) != null
+
+    override suspend fun renameNote(noteId: Int, title: String, updatedAt: Long): Int =
+        noteDao.updateTitle(noteId, title, updatedAt)
+
     override suspend fun deleteNote(id: Int): Int {
         return noteDao.deleteNote(id)
     }

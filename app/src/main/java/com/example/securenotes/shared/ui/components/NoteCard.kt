@@ -1,7 +1,8 @@
 package com.example.securenotes.shared.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,9 +19,15 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -29,6 +36,7 @@ import com.example.securenotes.R
 import com.example.securenotes.shared.ui.model.UiNote
 import com.example.securenotes.shared.ui.theme.Nocturne
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun NoteCard(
     note: UiNote,
@@ -37,7 +45,12 @@ fun NoteCard(
     isFavoriteSection: Boolean = false,
     showDragHandle: Boolean = false,
     dragHandleModifier: Modifier = Modifier,
+    /** Actions of the long-press menu. Without any, a long press does nothing. */
+    actions: NoteActions = NoteActions(),
 ) {
+    val hasMenu = !actions.isEmpty
+    var isMenuOpen by remember { mutableStateOf(false) }
+    val haptics = LocalHapticFeedback.current
     val bgColor = if (isFavoriteSection) Nocturne.surfaceContainer else Nocturne.surfaceContainerLow
 
     Box(
@@ -46,9 +59,20 @@ fun NoteCard(
             .padding(horizontal = 20.dp, vertical = 8.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(bgColor)
-            .clickable(onClick = onClick)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = if (hasMenu) {
+                    {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        isMenuOpen = true
+                    }
+                } else {
+                    null
+                },
+            )
             .padding(20.dp),
     ) {
+        NoteActionsMenu(isOpen = isMenuOpen, actions = actions, onDismiss = { isMenuOpen = false })
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.Top,

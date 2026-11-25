@@ -39,6 +39,8 @@ import com.example.securenotes.navigation.Navigation
 import com.example.securenotes.shared.ui.components.CircularLoader
 import com.example.securenotes.shared.ui.components.EmptyNotesView
 import com.example.securenotes.shared.ui.components.ModalsView
+import com.example.securenotes.shared.ui.components.NoteActions
+import com.example.securenotes.shared.ui.components.RenameNoteDialog
 import com.example.securenotes.shared.ui.locals.LocalNavigationViewModel
 import com.example.securenotes.shared.ui.messagehandler.ToastHandler
 import com.example.securenotes.shared.ui.model.UiNote
@@ -53,6 +55,7 @@ fun AllNotesScreen(
     val context = LocalContext.current
     val navigationViewModel = LocalNavigationViewModel.current
     var noteToDelete by remember { mutableStateOf<UiNote?>(null) }
+    var noteToRename by remember { mutableStateOf<UiNote?>(null) }
     var selectedNotes by remember { mutableStateOf<Set<Int>>(emptySet()) }
     val isSelectionMode = selectedNotes.isNotEmpty()
 
@@ -90,6 +93,13 @@ fun AllNotesScreen(
                             }
                         },
                         onToggleFavorite = { viewModel.action(AllNotesIntention.ToggleFavorite(it)) },
+                        noteActions = { note ->
+                            NoteActions(
+                                onRename = { noteToRename = note },
+                                onDuplicate = { viewModel.action(AllNotesIntention.DuplicateNote(note)) },
+                                onDelete = { noteToDelete = note },
+                            )
+                        },
                     )
                 }
             }
@@ -144,5 +154,16 @@ fun AllNotesScreen(
             },
             onDismissDelete = { noteToDelete = null },
         )
+
+        noteToRename?.let { note ->
+            RenameNoteDialog(
+                currentTitle = note.title,
+                onConfirm = { title ->
+                    viewModel.action(AllNotesIntention.RenameNote(note, title))
+                    noteToRename = null
+                },
+                onDismiss = { noteToRename = null },
+            )
+        }
     }
 }
