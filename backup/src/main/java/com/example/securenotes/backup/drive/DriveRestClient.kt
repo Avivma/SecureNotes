@@ -16,32 +16,43 @@ import java.security.MessageDigest
 /** A file in the backup folder. [appId] is the id the app attached to it (a note's uuid). */
 internal data class DriveFile(val id: String, val name: String, val appId: String?)
 
+internal data class DriveFolder(val id: String, val name: String)
+
 /**
  * The few Google Drive v3 REST calls the backup needs. Every call is blocking,
  * takes the access token, and throws [BackupException] on failure.
  */
 internal class DriveRestClient(private val http: OkHttpClient = OkHttpClient()) {
 
-    /** A folder this app created with [name], if one exists (not in the trash). */
-    fun findFolder(token: String, name: String): String? {
-        val query = "mimeType = '$FOLDER_MIME' and name = '${name.escapeForQuery()}' and trashed = false"
+    /**
+     * Every folder the app can see that is not in the trash, newest first. The
+     * app's Drive access covers only what it created itself, so these are the
+     * folders it made, whatever the user renamed them to.
+     */
+    fun listFolders(token: String): List<DriveFolder> {
         val url = FILES_URL.toHttpUrl().newBuilder()
-            .addQueryParameter("q", query)
-            .addQueryParameter("fields", "files(id)")
+            .addQueryParameter("q", "mimeType = '$FOLDER_MIME' and trashed = false")
+            .addQueryParameter("fields", "files(id,name)")
+            .addQueryParameter("orderBy", "createdTime desc")
+            .addQueryParameter("pageSize", "100")
             .build()
         val files = execute(Request.Builder().url(url).authorized(token).build()).getJSONArray("files")
-        return if (files.length() > 0) files.getJSONObject(0).getString("id") else null
+        return (0 until files.length()).map {
+            val folder = files.getJSONObject(it)
+            DriveFolder(folder.getString("id"), folder.optString("name"))
+        }
     }
 
-    /** True if the folder still exists and is not in the trash. */
-    fun folderExists(token: String, folderId: String): Boolean {
+    /** The folder's current name, or `null` if it no longer exists or is in the trash. */
+    fun folderName(token: String, folderId: String): String? {
         val url = "$FILES_URL/$folderId".toHttpUrl().newBuilder()
-            .addQueryParameter("fields", "id,trashed")
+            .addQueryParameter("fields", "id,name,trashed")
             .build()
         return try {
-            !execute(Request.Builder().url(url).authorized(token).build()).optBoolean("trashed")
+            val folder = execute(Request.Builder().url(url).authorized(token).build())
+            if (folder.optBoolean("trashed")) null else folder.optString("name")
         } catch (e: BackupException) {
-            if (e.httpCode == 404) false else throw e
+            if (e.httpCode == 404) null else throw e
         }
     }
 
@@ -173,8 +184,6 @@ internal class DriveRestClient(private val http: OkHttpClient = OkHttpClient()) 
     private fun Request.Builder.authorized(token: String) = header("Authorization", "Bearer $token")
 
     private fun JSONObject.toJsonBody(): RequestBody = toString().toRequestBody(JSON)
-
-    private fun String.escapeForQuery(): String = replace("\\", "\\\\").replace("'", "\\'")
 
     private companion object {
         const val FILES_URL = "https://www.googleapis.com/drive/v3/files"

@@ -31,7 +31,7 @@ class GoogleDriveBackupService(
         val folderId = prefs.folderId
         if (folderId != null) {
             val token = auth.accessToken()
-            if (drive.folderExists(token, folderId)) drive.rename(token, folderId, newName)
+            if (drive.folderName(token, folderId) != null) drive.rename(token, folderId, newName)
         }
         prefs.folderName = newName
         _status.value = readStatus()
@@ -40,10 +40,10 @@ class GoogleDriveBackupService(
     override suspend fun prepareFolder(): Boolean = withContext(Dispatchers.IO) {
         val token = auth.accessToken()
         val known = prefs.folderId
-        if (known != null && drive.folderExists(token, known)) return@withContext false
         // A folder from an earlier connection is reused, so reconnecting does not create a second one.
-        prefs.folderId = drive.findFolder(token, folderName()) ?: drive.createFolder(token, folderName())
-        true
+        val folderId = existingFolderId(token)
+            ?: drive.createFolder(token, folderName()).also { prefs.folderId = it }
+        folderId != known
     }
 
     override suspend fun upload(files: List<BackupFile>, onProgress: (Int, Int) -> Unit): BatchResult =
@@ -77,7 +77,7 @@ class GoogleDriveBackupService(
     override suspend fun downloadAll(onProgress: (Int, Int) -> Unit): DownloadResult = withContext(Dispatchers.IO) {
         val token = auth.accessToken()
         val folderId = existingFolderId(token)
-            ?: throw BackupException(Reason.NO_BACKUP, "No backup folder named \"${folderName()}\" in Drive")
+            ?: throw BackupException(Reason.NO_BACKUP, "No backup folder in Drive")
         val driveFiles = drive.listFiles(token, folderId).filter { it.appId != null }
         val files = mutableListOf<BackupFile>()
         var failed = 0
@@ -102,13 +102,31 @@ class GoogleDriveBackupService(
     }
 
     /**
-     * The backup folder if it exists in Drive, without creating it. On a fresh
-     * install the id is unknown, so the folder is looked up by name and remembered.
+     * The backup folder if it exists in Drive, without creating it. Also takes
+     * over the name it has there now (the user may have renamed it in Drive).
+     *
+     * On a fresh install the id is unknown, so the folder is searched for among
+     * the folders this app created: the one holding backup files, or else the
+     * newest. The name is not used, so a renamed folder is still found.
      */
     private fun existingFolderId(token: String): String? {
         val known = prefs.folderId
-        if (known != null && drive.folderExists(token, known)) return known
-        return drive.findFolder(token, folderName())?.also { prefs.folderId = it }
+        if (known != null) {
+            val name = drive.folderName(token, known)
+            if (name != null) return known.also { remember(known, name) }
+        }
+        val folders = drive.listFolders(token)
+        val found = folders.firstOrNull { folder -> drive.listFiles(token, folder.id).any { it.appId != null } }
+            ?: folders.firstOrNull()
+            ?: return null
+        remember(found.id, found.name)
+        return found.id
+    }
+
+    private fun remember(folderId: String, name: String) {
+        prefs.folderId = folderId
+        if (name.isNotBlank()) prefs.folderName = name
+        _status.value = readStatus()
     }
 
     override fun markBackupFinished() {

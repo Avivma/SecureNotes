@@ -90,6 +90,35 @@ class LiveDriveCheck {
     }
 
     /**
+     * A fresh install knows neither the folder's id nor its name. Simulated with a
+     * second, empty settings file that holds only the account and a wrong folder
+     * name: the folder must still be found, and its real name taken over.
+     */
+    @Test
+    fun freshInstall_findsTheBackupFolder_withoutKnowingItsName() = runBlocking {
+        val arguments = InstrumentationRegistry.getArguments()
+        assumeTrue("Pass -e liveDrive true to run", arguments.getString("liveDrive") == "true")
+
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val real = BackupPrefs(context)
+        val fresh = BackupPrefs(context, "drive_backup_fresh_install_check")
+        try {
+            fresh.clear()
+            fresh.accountEmail = real.accountEmail
+            fresh.folderName = "A name the folder never had"
+            val service = GoogleDriveBackupService(GoogleDriveAuthManager(context, fresh), fresh)
+
+            assertTrue("backup found", service.backupExists())
+            Log.i(TAG, "fresh install: sameFolder=${fresh.folderId == real.folderId} nameLength=${fresh.folderName?.length}")
+            assertEquals("the same folder the app backs up to", real.folderId, fresh.folderId)
+            assertTrue("the wrong name was replaced", service.status.value.folderName != "A name the folder never had")
+            assertEquals(service.downloadAll().files.size, GoogleDriveBackupService(GoogleDriveAuthManager(context, real), real).downloadAll().files.size)
+        } finally {
+            fresh.clear()
+        }
+    }
+
+    /**
      * Writes to Drive, so it needs its own switch (`-e liveDriveWrite true`): uploads
      * every backup file again with exactly the content it already has. The upload
      * only succeeds if Drive's checksum of the stored file matches what was sent.

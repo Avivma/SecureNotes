@@ -7,6 +7,7 @@ import com.example.securenotes.features.modifynote.ui.editor.model.EditorSnapsho
 import com.example.securenotes.features.modifynote.ui.editor.model.FormatAction
 import com.example.securenotes.features.modifynote.ui.editor.model.FormattingActiveState
 import com.example.securenotes.features.modifynote.ui.editor.model.InlineStyle
+import com.example.securenotes.features.modifynote.ui.editor.model.ListType
 import com.example.securenotes.shared.data.richtext.SpanData
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -171,6 +172,36 @@ class FormattingControllerTest {
     }
 
     @Test
+    fun erasingTheLettersOfAnRtlLine_keepsItRtl() = onMain {
+        type("שלום\n")
+        val emptyLine = editText.text.toString()
+        type("אב")
+        backspace(2)
+        assertEquals(emptyLine, editText.text.toString())
+        assertEquals(emptyLine.length, editText.selectionStart)
+    }
+
+    @Test
+    fun erasingTheLettersOfAnRtlListItem_keepsItRtl() = onMain {
+        type("שלום")
+        controller.perform(FormatAction.ToggleList(ListType.BULLET))
+        type("\n")
+        val emptyItem = editText.text.toString()
+        assertEquals(RLM, emptyItem.last())
+        type("אב")
+        backspace(2)
+        assertEquals(emptyItem, editText.text.toString())
+        assertEquals(emptyItem.length, editText.selectionStart)
+    }
+
+    @Test
+    fun erasingTheLettersOfAnEnglishLine_addsNoMark() = onMain {
+        type("ab")
+        backspace(2)
+        assertEquals("", editText.text.toString())
+    }
+
+    @Test
     fun snapshot_roundTrip_keepsFormatting() = onMain {
         type("bold")
         editText.setSelection(0, 4)
@@ -187,6 +218,14 @@ class FormattingControllerTest {
         chars.forEach { c ->
             val caret = editText.selectionStart.coerceAtLeast(0)
             editText.text!!.insert(caret, c.toString())
+        }
+    }
+
+    /** Deletes [count] characters before the caret, one per edit. */
+    private fun backspace(count: Int) {
+        repeat(count) {
+            val caret = editText.selectionStart
+            editText.text!!.delete(caret - 1, caret)
         }
     }
 

@@ -4,9 +4,9 @@ import android.content.Context
 import androidx.core.content.edit
 
 /** What the :backup module remembers between app runs. */
-class BackupPrefs(context: Context) {
+class BackupPrefs(context: Context, fileName: String = FILE_NAME) {
 
-    private val prefs = context.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences(fileName, Context.MODE_PRIVATE)
 
     var accountEmail: String?
         get() = prefs.getString(KEY_ACCOUNT_EMAIL, null)

@@ -13,6 +13,7 @@ sealed interface ConnectOutcome {
 /** Why a Drive operation failed, in terms the screen can explain. */
 enum class DriveFailure {
     NOT_CONNECTED,
+    ACCESS_NOT_GRANTED,
     CANCELLED,
     NETWORK,
     STORAGE_FULL,

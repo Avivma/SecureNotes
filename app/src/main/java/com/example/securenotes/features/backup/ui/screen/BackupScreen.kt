@@ -1,6 +1,7 @@
 package com.example.securenotes.features.backup.ui.screen
 
 import androidx.activity.compose.rememberLauncherForActivityResult
+import com.example.securenotes.features.biometric.utils.AppStateTracker
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -69,13 +70,19 @@ fun BackupScreen(viewModel: BackupViewModel) {
     // Google's account picker / consent screen is an Activity of Play services.
     val consentLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult(),
-    ) { result -> viewModel.action(BackupIntention.ConsentFinished(result.data)) }
+    ) { result ->
+        AppStateTracker.resumeLock()
+        viewModel.action(BackupIntention.ConsentFinished(result.data))
+    }
 
     LaunchedEffect(Unit) {
         viewModel.event.collectLatest { event ->
             when (event) {
-                is BackupEvent.LaunchConsent ->
+                is BackupEvent.LaunchConsent -> {
+                    // Reading Google's screens can take longer than the lock timeout.
+                    AppStateTracker.pauseLockForExternalScreen()
                     consentLauncher.launch(IntentSenderRequest.Builder(event.intentSender).build())
+                }
                 is BackupEvent.ShowMessage -> ToastHandler.toast(context, event.message)
             }
         }

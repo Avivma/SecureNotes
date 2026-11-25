@@ -7,6 +7,7 @@ import com.example.securenotes.backup.model.BackupException
 import com.example.securenotes.backup.model.BackupException.Reason
 import com.example.securenotes.backup.model.DriveAccount
 import com.example.securenotes.backup.store.BackupPrefs
+import com.google.android.gms.auth.GoogleAuthUtil
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.AuthorizationResult
 import com.google.android.gms.auth.api.identity.Identity
@@ -35,18 +36,34 @@ class GoogleDriveAuthManager(
     private val prefs: BackupPrefs,
 ) : DriveAuthManager {
 
-    private val client = Identity.getAuthorizationClient(context.applicationContext)
+    private val appContext = context.applicationContext
+    private val client = Identity.getAuthorizationClient(appContext)
 
     private val _account = MutableStateFlow(prefs.accountEmail?.let(::DriveAccount))
     override val account: StateFlow<DriveAccount?> = _account.asStateFlow()
 
     override suspend fun connect(): ConnectStep {
         val result = authorize(forEmail = null)
-        val pendingIntent = result.pendingIntent
-        if (result.hasResolution() && pendingIntent != null) {
-            return ConnectStep.NeedsUser(pendingIntent.intentSender)
+        consentStep(result)?.let { return it }
+        return try {
+            ConnectStep.Connected(remember(result))
+        } catch (e: BackupException) {
+            // Google Play services handed out a token Google no longer accepts
+            // (access was removed since). Drop it and ask once more.
+            if (e.httpCode != HTTP_UNAUTHORIZED) throw e
+            forgetCachedToken(result.accessToken)
+            val fresh = authorize(forEmail = null)
+            consentStep(fresh) ?: ConnectStep.Connected(remember(fresh))
         }
-        return ConnectStep.Connected(remember(result))
+    }
+
+    private fun consentStep(result: AuthorizationResult): ConnectStep? {
+        val pendingIntent = result.pendingIntent
+        return if (result.hasResolution() && pendingIntent != null) {
+            ConnectStep.NeedsUser(pendingIntent.intentSender)
+        } else {
+            null
+        }
     }
 
     override suspend fun finishConnect(resultData: Intent?): DriveAccount {
@@ -55,6 +72,11 @@ class GoogleDriveAuthManager(
             client.getAuthorizationResultFromIntent(resultData)
         } catch (e: ApiException) {
             throw e.toBackupException()
+        }
+        // On Google's screen the Drive permission is a box the user has to tick.
+        if (DRIVE_SCOPE !in result.grantedScopes) {
+            forgetCachedToken(result.accessToken)
+            throw BackupException(Reason.ACCESS_NOT_GRANTED, "Access to Google Drive was not allowed")
         }
         return remember(result)
     }
@@ -71,7 +93,17 @@ class GoogleDriveAuthManager(
         prefs.clear()
         _account.value = null
         // Without revoking, connecting again would silently reuse the old grant.
-        if (token != null) runCatching { revoke(token) }
+        if (token != null) {
+            runCatching { revoke(token) }
+            // Play services keeps handing out the revoked token until it is told to drop it.
+            forgetCachedToken(token)
+        }
+    }
+
+    /** Makes Google Play services drop [token] from its cache, so the next request gets a new one. */
+    private suspend fun forgetCachedToken(token: String?) {
+        if (token == null) return
+        withContext(Dispatchers.IO) { runCatching { GoogleAuthUtil.clearToken(appContext, token) } }
     }
 
     private suspend fun authorize(forEmail: String?): AuthorizationResult {
@@ -100,7 +132,8 @@ class GoogleDriveAuthManager(
         try {
             connection.setRequestProperty("Authorization", "Bearer " + token)
             if (connection.responseCode !in 200..299) {
-                throw BackupException(Reason.UNKNOWN, "Reading the account email failed: " + connection.responseCode)
+                val code = connection.responseCode
+                throw BackupException(Reason.UNKNOWN, "Reading the account email failed: $code", httpCode = code)
             }
             val body = connection.inputStream.bufferedReader().use { it.readText() }
             JSONObject(body).optString("email").takeIf { it.isNotBlank() }
@@ -140,7 +173,9 @@ class GoogleDriveAuthManager(
 
     private companion object {
         /** `drive.file`: only files this app created. `email`: to show which account is connected. */
-        val SCOPES = listOf(Scope("https://www.googleapis.com/auth/drive.file"), Scope("email"))
+        const val DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file"
+        val SCOPES = listOf(Scope(DRIVE_SCOPE), Scope("email"))
+        const val HTTP_UNAUTHORIZED = 401
         const val GOOGLE_ACCOUNT_TYPE = "com.google"
         const val USER_INFO_URL = "https://www.googleapis.com/oauth2/v3/userinfo"
         const val REVOKE_URL = "https://oauth2.googleapis.com/revoke"

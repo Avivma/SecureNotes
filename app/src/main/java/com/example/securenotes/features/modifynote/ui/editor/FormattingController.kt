@@ -214,7 +214,9 @@ class FormattingController(
                     formatTypedLetters(text, change)
                     if (change.isSingleCharInsertion) handleTypedCharacter(text, change.insertedStart)
                 } else {
-                    LineDirection.onDeleted(text, replacedText, change.start)?.let(editText::setSelection)
+                    val caret = LineDirection.onDeleted(text, replacedText, change.start)
+                        ?: LineDirection.keepWhenLettersErased(text, replacedText, change.start)
+                    caret?.let(editText::setSelection)
                 }
                 LineDirection.removeFromWrittenLines(text, change.start, change.start + change.newLength)
             }

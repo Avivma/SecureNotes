@@ -13,6 +13,9 @@ class BackupException(
         /** No account connected, or access was revoked: the user must connect again. */
         NOT_CONNECTED,
 
+        /** The user finished Google's consent screen without allowing access to Drive. */
+        ACCESS_NOT_GRANTED,
+
         /** The user closed the Google account or consent screen. */
         CANCELLED,
 

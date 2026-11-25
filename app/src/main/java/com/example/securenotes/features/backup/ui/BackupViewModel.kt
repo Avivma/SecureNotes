@@ -187,6 +187,8 @@ class BackupViewModel @Inject constructor(
         DriveFailure.CANCELLED -> "Connection cancelled"
         DriveFailure.NETWORK -> "No internet connection. Try again."
         DriveFailure.NOT_CONNECTED -> "Google Drive access was removed. Connect again."
+        DriveFailure.ACCESS_NOT_GRANTED ->
+            "Google Drive access was not allowed. Connect again and tick the Google Drive box on Google's screen."
         DriveFailure.STORAGE_FULL -> "Your Google Drive storage is full."
         DriveFailure.NO_BACKUP_FOUND -> "No backup folder \"${_state.value.folderName}\" was found in your Drive."
         // Shown with Google's detail: it names setup problems such as a wrong SHA-1.

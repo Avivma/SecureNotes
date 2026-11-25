@@ -16,7 +16,7 @@ class AppLifecycleTracker(
     }
 
     override fun onStart(owner: LifecycleOwner) {
-        if (hasTimePassed(1)) {
+        if (hasTimePassed(1) && !AppStateTracker.isLockPaused) {
             navigationViewModel.navigateTo(Navigation.ToBiometric)
         }
     }

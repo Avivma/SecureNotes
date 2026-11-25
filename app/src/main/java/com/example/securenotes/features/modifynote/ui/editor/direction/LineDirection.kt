@@ -14,7 +14,8 @@ import com.example.securenotes.features.modifynote.ui.editor.span.TextLines
  * bullet on the wrong side. Android has no span for paragraph direction, so
  * Enter on a right-to-left line puts an invisible right-to-left mark (U+200F)
  * where the new line's content starts. Once the line has letters of its own,
- * the mark is removed and those letters decide the direction.
+ * the mark is removed and those letters decide the direction. If those letters
+ * are erased again, the mark comes back.
  */
 internal object LineDirection {
 
@@ -56,6 +57,20 @@ internal object LineDirection {
         if (deleted.length != 1 || deleted[0] != RTL_MARK || at <= 0 || at > text.length) return null
         text.delete(at - 1, at)
         return at - 1
+    }
+
+    /**
+     * A deletion at [at] removed [deleted]. If that erased the last letters of a
+     * right-to-left line, the line gets the mark so it stays on the right side
+     * while empty. Returns the new caret, or `null` if nothing changed.
+     */
+    fun keepWhenLettersErased(text: Editable, deleted: CharSequence, at: Int): Int? {
+        if (at > text.length || '\n' in deleted || deleted.none(::isRtlChar)) return null
+        val line = TextLines.paragraphAt(text, at)
+        if (hasOwnLetters(text, line) || hasMark(text, line)) return null
+        val markAt = contentStart(text, line)
+        text.insert(markAt, RTL_MARK.toString())
+        return if (at >= markAt) at + 1 else at
     }
 
     /** True if `[start, end)` holds nothing but marks, e.g. an "empty" list item. */

@@ -47,6 +47,7 @@ internal inline fun <T> translatingFailures(block: () -> T): T = try {
 
 internal fun BackupException.toDriveFailure(): DriveFailure = when (reason) {
     BackupException.Reason.NOT_CONNECTED -> DriveFailure.NOT_CONNECTED
+    BackupException.Reason.ACCESS_NOT_GRANTED -> DriveFailure.ACCESS_NOT_GRANTED
     BackupException.Reason.CANCELLED -> DriveFailure.CANCELLED
     BackupException.Reason.NETWORK -> DriveFailure.NETWORK
     BackupException.Reason.STORAGE_FULL -> DriveFailure.STORAGE_FULL
