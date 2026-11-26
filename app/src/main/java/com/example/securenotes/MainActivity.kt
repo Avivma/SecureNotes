@@ -1,27 +1,33 @@
 package com.example.securenotes
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
-import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.navigation.compose.rememberNavController
 import com.example.securenotes.core.utils.L
 import com.example.securenotes.navigation.ActivityNavigationViewModel
 import com.example.securenotes.navigation.AppNavGraph
+import com.example.securenotes.navigation.HomeTab
 import com.example.securenotes.shared.ui.locals.LocalNavigationViewModel
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
 class MainActivity : AppCompatActivity() {
 
+    private val navigationViewModel: ActivityNavigationViewModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        if (savedInstanceState == null) takeTabToOpen(intent)
 
         setAppAsSecured()
 
@@ -31,7 +37,7 @@ class MainActivity : AppCompatActivity() {
 
         setContent {
             val navController = rememberNavController()
-            val activityNavViewModel: ActivityNavigationViewModel = hiltViewModel()
+            val activityNavViewModel = navigationViewModel
             activityNavViewModel.setNavController(navController)
 
             DisposableEffect(activityNavViewModel) {
@@ -49,11 +55,34 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        takeTabToOpen(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // By now it is decided whether coming back needs the fingerprint first.
+        navigationViewModel.openRequestedTabIfUnlocked()
+    }
+
+    /** A reminder's notification asks for the Reminders tab. */
+    private fun takeTabToOpen(intent: Intent?) {
+        if (intent?.getBooleanExtra(EXTRA_OPEN_REMINDERS, false) != true) return
+        intent.removeExtra(EXTRA_OPEN_REMINDERS)
+        navigationViewModel.requestHomeTab(HomeTab.REMINDERS)
+    }
+
     private fun setAppAsSecured() {
         if (BuildConfig.DEBUG) return
         window.setFlags(
             WindowManager.LayoutParams.FLAG_SECURE,
             WindowManager.LayoutParams.FLAG_SECURE
         )
+    }
+
+    companion object {
+        /** Intent extra: `true` to show the Reminders tab once the app is unlocked. */
+        const val EXTRA_OPEN_REMINDERS = "openReminders"
     }
 }

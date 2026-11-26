@@ -1,0 +1,239 @@
+package com.example.securenotes.features.recordings.ui
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.securenotes.core.di.IODispatcher
+import com.example.securenotes.features.recordings.audio.VoicePlayer
+import com.example.securenotes.features.recordings.audio.VoiceRecorder
+import com.example.securenotes.features.recordings.domain.DeleteRecordingUseCase
+import com.example.securenotes.features.recordings.domain.NoteRecordings
+import com.example.securenotes.features.recordings.domain.ObserveRecordingsByNoteUseCase
+import com.example.securenotes.features.recordings.domain.ObserveRecordingsUseCase
+import com.example.securenotes.features.recordings.domain.Recording
+import com.example.securenotes.features.recordings.domain.RecordingRepository
+import com.example.securenotes.shared.domain.repository.NoteRepository
+import com.example.securenotes.shared.utils.Consts
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.io.File
+import javax.inject.Inject
+
+data class RecordingsUiState(
+    val isLoading: Boolean = true,
+    /** The recordings of the shown note (the note's own screen and the editor's chip). */
+    val recordings: List<Recording> = emptyList(),
+    /** Title of the shown note. */
+    val noteTitle: String = "",
+    /** Every note that has recordings (the Recordings tab). */
+    val notesWithRecordings: List<NoteRecordings> = emptyList(),
+    val isRecording: Boolean = false,
+    /** Length of the running recording so far. */
+    val recordingElapsedMs: Long = 0L,
+    /** Id of the recording that is playing, or `null`. */
+    val playingId: Int? = null,
+    val playPositionMs: Long = 0L,
+)
+
+sealed class RecordingsIntention {
+    /** The note the screen shows; [Consts.NO_ID] for a note that was not saved yet. */
+    data class ShowNote(val noteId: Int) : RecordingsIntention()
+    /** The screen lists the recordings of every note. */
+    object ShowAllNotes : RecordingsIntention()
+    /** Needs the microphone permission to be granted already. */
+    data class StartRecording(val noteId: Int) : RecordingsIntention()
+    /** Stops and saves the running recording. */
+    object StopRecording : RecordingsIntention()
+    /** Stops the running recording and throws it away. */
+    object DiscardRecording : RecordingsIntention()
+    /** Plays the recording, or stops it if it is the one playing. */
+    data class TogglePlay(val recording: Recording) : RecordingsIntention()
+    data class Delete(val recording: Recording) : RecordingsIntention()
+    /** The screen is no longer visible: a running recording is saved, playback stops. */
+    object StopEverything : RecordingsIntention()
+}
+
+sealed class RecordingsEvent {
+    data class ShowMessage(val message: String) : RecordingsEvent()
+}
+
+/**
+ * The microphone and the speaker are used on the main thread (their Android
+ * classes call back there); files and the database on [ioDispatcher].
+ */
+@HiltViewModel
+class RecordingsViewModel @Inject constructor(
+    @IODispatcher private val ioDispatcher: CoroutineDispatcher,
+    private val observeRecordings: ObserveRecordingsUseCase,
+    private val observeRecordingsByNote: ObserveRecordingsByNoteUseCase,
+    private val noteRepository: NoteRepository,
+    private val deleteRecording: DeleteRecordingUseCase,
+    private val repository: RecordingRepository,
+    private val recorder: VoiceRecorder,
+    private val player: VoicePlayer,
+) : ViewModel() {
+
+    private val _state = MutableStateFlow(RecordingsUiState())
+    val state: StateFlow<RecordingsUiState> = _state.asStateFlow()
+
+    private val _event = MutableSharedFlow<RecordingsEvent>(extraBufferCapacity = 4)
+    val event: SharedFlow<RecordingsEvent> = _event.asSharedFlow()
+
+    private val noteId = MutableStateFlow(Consts.NO_ID)
+    private var allNotesJob: Job? = null
+
+    /** The file and note of the running recording. */
+    private var recordingFile: File? = null
+    private var recordingNoteId = Consts.NO_ID
+    private var ticker: Job? = null
+
+    /** Not cancelled with the screen: a recording that was made is always saved. */
+    private val saveScope = CoroutineScope(SupervisorJob() + ioDispatcher)
+
+    init {
+        observeShownNote()
+    }
+
+    fun action(intention: RecordingsIntention) {
+        when (intention) {
+            is RecordingsIntention.ShowNote -> noteId.value = intention.noteId
+            RecordingsIntention.ShowAllNotes -> observeAllNotes()
+            is RecordingsIntention.StartRecording -> startRecording(intention.noteId)
+            RecordingsIntention.StopRecording -> stopRecording()
+            RecordingsIntention.DiscardRecording -> discardRecording()
+            is RecordingsIntention.TogglePlay -> togglePlay(intention.recording)
+            is RecordingsIntention.Delete -> delete(intention.recording)
+            RecordingsIntention.StopEverything -> {
+                stopRecording()
+                stopPlaying()
+            }
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun observeShownNote() {
+        viewModelScope.launch {
+            noteId
+                .flatMapLatest { id -> if (id == Consts.NO_ID) flowOf(emptyList()) else observeRecordings(id) }
+                .collect { recordings -> _state.update { it.copy(recordings = recordings, isLoading = false) } }
+        }
+        viewModelScope.launch(ioDispatcher) {
+            noteId.collect { id ->
+                val title = if (id == Consts.NO_ID) "" else noteRepository.getNote(id)?.title.orEmpty()
+                _state.update { it.copy(noteTitle = title) }
+            }
+        }
+    }
+
+    private fun observeAllNotes() {
+        if (allNotesJob != null) return
+        allNotesJob = viewModelScope.launch {
+            observeRecordingsByNote().collect { groups ->
+                _state.update { it.copy(notesWithRecordings = groups, isLoading = false) }
+            }
+        }
+    }
+
+    private fun startRecording(noteId: Int) {
+        if (recorder.isRecording || noteId == Consts.NO_ID) return
+        stopPlaying()
+        val file = repository.newFile()
+        if (!recorder.start(file, onLimitReached = ::stopRecording)) {
+            repository.discard(file)
+            _event.tryEmit(RecordingsEvent.ShowMessage("Could not start recording. Is the microphone in use?"))
+            return
+        }
+        recordingFile = file
+        recordingNoteId = noteId
+        _state.update { it.copy(isRecording = true, recordingElapsedMs = 0L) }
+        tick { _state.update { it.copy(recordingElapsedMs = recorder.elapsedMs) } }
+    }
+
+    private fun stopRecording() {
+        val file = recordingFile ?: return
+        val noteId = recordingNoteId
+        recordingFile = null
+        ticker?.cancel()
+        val durationMs = recorder.stop()
+        _state.update { it.copy(isRecording = false, recordingElapsedMs = 0L) }
+        saveScope.launch {
+            if (durationMs == null) {
+                repository.discard(file)
+                _event.emit(RecordingsEvent.ShowMessage("The recording was too short"))
+            } else {
+                repository.add(noteId, file, durationMs)
+            }
+        }
+    }
+
+    private fun discardRecording() {
+        val file = recordingFile ?: return
+        recordingFile = null
+        ticker?.cancel()
+        recorder.stop()
+        _state.update { it.copy(isRecording = false, recordingElapsedMs = 0L) }
+        saveScope.launch { repository.discard(file) }
+        _event.tryEmit(RecordingsEvent.ShowMessage("Recording discarded"))
+    }
+
+    private fun togglePlay(recording: Recording) {
+        val wasPlayingThis = _state.value.playingId == recording.id
+        stopPlaying()
+        if (wasPlayingThis || recorder.isRecording) return
+        if (!player.play(recording.file, onFinished = ::stopPlaying)) {
+            _event.tryEmit(RecordingsEvent.ShowMessage("This recording cannot be played"))
+            return
+        }
+        _state.update { it.copy(playingId = recording.id, playPositionMs = 0L) }
+        tick { _state.update { it.copy(playPositionMs = player.positionMs) } }
+    }
+
+    private fun stopPlaying() {
+        if (_state.value.playingId == null) return
+        ticker?.cancel()
+        player.stop()
+        _state.update { it.copy(playingId = null, playPositionMs = 0L) }
+    }
+
+    private fun delete(recording: Recording) {
+        if (_state.value.playingId == recording.id) stopPlaying()
+        viewModelScope.launch(ioDispatcher) { deleteRecording(recording.id) }
+    }
+
+    /** Runs [update] several times a second, for the running clock of a recording or playback. */
+    private fun tick(update: () -> Unit) {
+        ticker?.cancel()
+        ticker = viewModelScope.launch {
+            while (isActive) {
+                update()
+                delay(TICK_MS)
+            }
+        }
+    }
+
+    override fun onCleared() {
+        // Going back throws the recording away before this; anything else that ends the screen keeps it.
+        stopRecording()
+        player.stop()
+        super.onCleared()
+    }
+
+    private companion object {
+        const val TICK_MS = 200L
+    }
+}

@@ -55,6 +55,7 @@ class ModifyNoteViewModel @Inject constructor(
     val data: ViewData = viewsManager.getData()
 
     private var justBeenDeleted = false
+    private var isInitialized = false
     private var currentNoteId: Int = Consts.NO_ID
 
     private val continuousUndoManager = ContinuousButtonOperationManager(
@@ -76,7 +77,7 @@ class ModifyNoteViewModel @Inject constructor(
                 ModifyNoteIntention.SaveNote -> saveNote()
                 ModifyNoteIntention.MinimizedPressed -> { if (hasChangedOccurred()) saveNote() }
                 ModifyNoteIntention.BackPressed -> backPressed()
-                is ModifyNoteIntention.RemoveNote -> removeNote(intention.noteId, intention.displayDialog)
+                is ModifyNoteIntention.RemoveNote -> removeNote(intention.displayDialog)
                 ModifyNoteIntention.DismissDeleteDialog -> _state.update { it.copy(showDeleteDialog = false) }
                 ModifyNoteIntention.Undo -> undo()
                 ModifyNoteIntention.UndoContinuously -> undoContinuously()
@@ -94,7 +95,11 @@ class ModifyNoteViewModel @Inject constructor(
     }
 
     private suspend fun init(noteId: Int, searchText: String) {
-        currentNoteId = noteId
+        // The screen asks again each time it comes back (from the note's recordings); the
+        // note is already loaded then, and may have got its id from a save meanwhile.
+        if (isInitialized) return
+        isInitialized = true
+        setNoteId(noteId)
         if (isNoteIdValid(noteId)) recordNoteOpenedUseCase(noteId)
         fetchData(searchText)
     }
@@ -158,7 +163,22 @@ class ModifyNoteViewModel @Inject constructor(
         withContext(mainDispatcher) { viewsManager.gotFocus(focusView) }
     }
 
-    private suspend fun saveNote() {
+    /**
+     * The id of the note, saving it first if it is a new note that was never
+     * saved. A voice recording can only hang on a saved note.
+     * Returns [Consts.NO_ID] if saving failed.
+     */
+    suspend fun ensureNoteSaved(): Int = withContext(ioDispatcher) {
+        if (!isNoteIdValid(currentNoteId)) saveNote(showSuccessMessage = false)
+        currentNoteId
+    }
+
+    private fun setNoteId(noteId: Int) {
+        currentNoteId = noteId
+        _state.update { it.copy(noteId = noteId) }
+    }
+
+    private suspend fun saveNote(showSuccessMessage: Boolean = true) {
         val note = getModelWithCurrentData()
         if (justBeenDeleted) {
             L.i("$TAG - saveNote - note just deleted, skip. note = $note")
@@ -168,9 +188,9 @@ class ModifyNoteViewModel @Inject constructor(
             val resultedNoteId = saveNoteUseCase(note)
             if (isNoteIdValid(resultedNoteId)) {
                 L.i("$TAG - saveNote - saved note = $note")
-                currentNoteId = resultedNoteId
+                setNoteId(resultedNoteId)
                 updateData(note)
-                _event.emit(ModifyNoteEvent.ShowMessage("Note saved successfully"))
+                if (showSuccessMessage) _event.emit(ModifyNoteEvent.ShowMessage("Note saved successfully"))
             } else {
                 L.i("$TAG - Error saving note. Latest noteId = $currentNoteId")
                 _event.emit(ModifyNoteEvent.ShowMessage("Failed to save note"))
@@ -186,8 +206,9 @@ class ModifyNoteViewModel @Inject constructor(
         _event.emit(ModifyNoteEvent.NavigateBack)
     }
 
-    private suspend fun removeNote(noteId: Int, displayDialog: Boolean) {
-        if (!isNoteIdValid(noteId)) {
+    private suspend fun removeNote(displayDialog: Boolean) {
+        // A new note may have been saved since the screen opened, so its current id counts.
+        if (!isNoteIdValid(currentNoteId)) {
             justBeenDeleted = true
             _event.emit(ModifyNoteEvent.NavigateBack)
             return

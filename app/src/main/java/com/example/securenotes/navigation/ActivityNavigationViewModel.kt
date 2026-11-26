@@ -1,15 +1,29 @@
 package com.example.securenotes.navigation
 
 import androidx.lifecycle.ViewModel
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
-import com.example.securenotes.shared.utils.Consts
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import javax.inject.Inject
+
+/** The tabs of the home screen, in their order on screen. */
+enum class HomeTab { ALL, RECENT, REMINDERS, RECORDINGS }
 
 @HiltViewModel
 class ActivityNavigationViewModel @Inject constructor() : ViewModel() {
 
     private var navController: NavHostController? = null
+
+    /** A tab to show as soon as the app is unlocked (the user tapped a reminder's notification). */
+    private var tabToOpen: HomeTab? = null
+
+    private val _requestedHomeTab = MutableStateFlow<HomeTab?>(null)
+
+    /** The tab the home screen should switch to; it calls [onHomeTabShown] once it did. */
+    val requestedHomeTab: StateFlow<HomeTab?> = _requestedHomeTab.asStateFlow()
 
     fun setNavController(controller: NavHostController) {
         navController = controller
@@ -21,17 +35,45 @@ class ActivityNavigationViewModel @Inject constructor() : ViewModel() {
             Navigation.ToBiometric -> nav.navigate(ScreensRoute.Biometric) {
                 popUpTo(0) { inclusive = false }
             }
-            Navigation.ToMain -> nav.navigate(ScreensRoute.Main) {
-                popUpTo(ScreensRoute.Biometric) { inclusive = true }
+            Navigation.ToMain -> {
+                nav.navigate(ScreensRoute.Main) {
+                    popUpTo(ScreensRoute.Biometric) { inclusive = true }
+                }
+                openRequestedTab()
             }
             is Navigation.ToModifyNote -> nav.navigate(
                 ScreensRoute.ModifyNote(navigation.noteId, navigation.searchText)
             ) {
                 popUpTo(ScreensRoute.Main) { inclusive = false }
             }
+            is Navigation.ToNoteRecordings -> nav.navigate(ScreensRoute.NoteRecordings(navigation.noteId, navigation.startRecording))
             Navigation.ToSearch -> nav.navigate(ScreensRoute.Search)
             Navigation.ToBackup -> nav.navigate(ScreensRoute.Backup)
             Navigation.Back -> nav.popBackStack()
         }
+    }
+
+    /** Remembers the tab; it opens right away if the app is unlocked, otherwise after the fingerprint check. */
+    fun requestHomeTab(tab: HomeTab) {
+        tabToOpen = tab
+    }
+
+    /** Opens the requested tab unless the fingerprint screen is (still) in front. */
+    fun openRequestedTabIfUnlocked() {
+        val destination = navController?.currentDestination ?: return
+        if (destination.hasRoute<ScreensRoute.Biometric>()) return
+        openRequestedTab()
+    }
+
+    fun onHomeTabShown() {
+        _requestedHomeTab.value = null
+    }
+
+    private fun openRequestedTab() {
+        val tab = tabToOpen ?: return
+        tabToOpen = null
+        // Whatever screen is open on top of the home screen is closed first.
+        navController?.popBackStack(ScreensRoute.Main, inclusive = false)
+        _requestedHomeTab.value = tab
     }
 }

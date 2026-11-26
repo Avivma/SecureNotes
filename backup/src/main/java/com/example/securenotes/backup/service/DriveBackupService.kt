@@ -2,6 +2,8 @@ package com.example.securenotes.backup.service
 
 import com.example.securenotes.backup.model.BackupException
 import kotlinx.coroutines.flow.StateFlow
+import java.io.InputStream
+import java.io.OutputStream
 
 /** One file to store in the backup folder. [data] is opaque to this module. */
 class BackupFile(
@@ -10,6 +12,34 @@ class BackupFile(
     /** File name without extension. Only for the user's eyes in Drive; duplicates are fine. */
     val name: String,
     val data: ByteArray,
+)
+
+/**
+ * A large file (a voice recording) to store as it is, in a subfolder of the
+ * backup folder. It is read as a stream and never held in memory. The content,
+ * the name and the [properties] are all opaque to this module, so the app can
+ * later hand over encrypted content without any change here.
+ */
+class BackupBlob(
+    /** The app's stable id for the file. */
+    val id: String,
+    /** Full file name, with extension. Only for the user's eyes in Drive. */
+    val name: String,
+    val mimeType: String,
+    /** The app's own details about the file, kept with it in Drive. Short texts only. */
+    val properties: Map<String, String>,
+    /** Exactly how many bytes [open] will deliver. */
+    val length: Long,
+    val open: () -> InputStream,
+)
+
+/** A large file found in Drive. */
+class RemoteBlob internal constructor(
+    val id: String,
+    val properties: Map<String, String>,
+    val size: Long,
+    internal val driveId: String,
+    internal val md5: String,
 )
 
 /** Where the backup lives and when it last ran. */
@@ -57,7 +87,19 @@ interface DriveBackupService {
     /** Creates or replaces each file. [onProgress] gets (done, total) after every file. */
     suspend fun upload(files: List<BackupFile>, onProgress: (done: Int, total: Int) -> Unit = { _, _ -> }): BatchResult
 
-    /** Moves the files with these ids to the Drive trash. Ids not in Drive count as succeeded. */
+    /**
+     * Stores each large file. One that is already in Drive (same id) is not sent
+     * again and counts as succeeded: large files never change after they are made.
+     */
+    suspend fun uploadBlobs(blobs: List<BackupBlob>, onProgress: (done: Int, total: Int) -> Unit = { _, _ -> }): BatchResult
+
+    /** The large files in Drive. Empty if there are none, or no backup folder. Creates nothing. */
+    suspend fun listBlobs(): List<RemoteBlob>
+
+    /** Streams one large file into [sink] and checks it arrived complete. The caller closes [sink]. */
+    suspend fun downloadBlob(blob: RemoteBlob, sink: OutputStream)
+
+    /** Moves the files with these ids, small or large, to the Drive trash. Ids not in Drive count as succeeded. */
     suspend fun delete(ids: Collection<String>): BatchResult
 
     /**

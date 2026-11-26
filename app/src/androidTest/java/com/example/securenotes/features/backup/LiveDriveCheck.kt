@@ -8,9 +8,11 @@ import com.example.securenotes.backup.auth.GoogleDriveAuthManager
 import com.example.securenotes.backup.service.GoogleDriveBackupService
 import com.example.securenotes.backup.store.BackupPrefs
 import com.example.securenotes.features.backup.data.dto.BackupNoteCodec
+import com.example.securenotes.features.backup.data.dto.BackupReminderCodec
 import com.example.securenotes.features.backup.data.local.RoomLocalBackupStore
 import com.example.securenotes.features.backup.data.remote.DriveRemoteBackupStore
 import com.example.securenotes.features.backup.domain.usecase.RestoreNotesUseCase
+import com.example.securenotes.features.recordings.data.RecordingFiles
 import com.example.securenotes.shared.data.db.NoteDatabase
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -18,6 +20,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
 
 /**
  * A manual, read-only check against the real Google Drive of the account the
@@ -40,12 +43,15 @@ class LiveDriveCheck {
         val service = GoogleDriveBackupService(GoogleDriveAuthManager(context, prefs), prefs)
 
         val downloaded = service.downloadAll()
-        val notes = downloaded.files.map { BackupNoteCodec.decode(it.data) }
+        val (reminderFiles, noteFiles) = downloaded.files.partition { BackupReminderCodec.isReminder(it.data) }
+        val notes = noteFiles.map { BackupNoteCodec.decode(it.data) }
+        val reminders = reminderFiles.map { BackupReminderCodec.decode(it.data) }
 
-        Log.i(TAG, "files=${downloaded.files.size} failed=${downloaded.failedCount}")
+        Log.i(TAG, "files=${downloaded.files.size} reminders=${reminders.size} failed=${downloaded.failedCount}")
         notes.forEach { Log.i(TAG, "uuid=${it.uuid} titleLength=${it.title.length} textLength=${it.plainContent.length}") }
         assertEquals("every file downloaded", 0, downloaded.failedCount)
-        assertEquals("file id matches the note inside", downloaded.files.map { it.id }, notes.map { it.uuid })
+        assertEquals("file id matches the note inside", noteFiles.map { it.id }, notes.map { it.uuid })
+        assertEquals("file id matches the reminder inside", reminderFiles.map { it.id }, reminders.map { it.uuid })
     }
 
     /**
@@ -61,17 +67,38 @@ class LiveDriveCheck {
         val prefs = BackupPrefs(context)
         val service = GoogleDriveBackupService(GoogleDriveAuthManager(context, prefs), prefs)
         val db = Room.inMemoryDatabaseBuilder(context, NoteDatabase::class.java).build()
+        val recordingFiles = RecordingFiles(context)
         try {
-            val restore = RestoreNotesUseCase(RoomLocalBackupStore(db.backupDao()), DriveRemoteBackupStore(service))
+            val remote = DriveRemoteBackupStore(service)
+            val restore = RestoreNotesUseCase(RoomLocalBackupStore(db.backupDao(), recordingFiles), remote)
             val inDrive = service.downloadAll().files.size
+            val recordingsInDrive = remote.listRecordings()
 
             val first = restore()
             Log.i(TAG, "restore 1: added=${first.added} updated=${first.updated} unreadable=${first.unreadable}")
             assertEquals(inDrive, first.added)
             assertEquals(0, first.unreadable)
 
+            // Every recording was downloaded into a new sound file and attached to its restored note.
+            // The files get new names, so the app's own recordings are not touched; they are removed below.
+            Log.i(TAG, "restore 1: recordings added=${first.recordingsAdded} skipped=${first.recordingsSkipped} failed=${first.recordingsFailed}")
+            assertEquals(recordingsInDrive.size, first.recordingsAdded)
+            assertEquals(0, first.recordingsFailed)
+            assertEquals(null, first.stoppedBy)
+            val notesByUuid = db.backupDao().getAllNotes().associateBy { it.uuid }
+            recordingsInDrive.forEach { inBackup ->
+                val note = notesByUuid.getValue(inBackup.noteUuid)
+                val restoredRecording = db.recordingDao().getForNote(note.id).single { it.uuid == inBackup.uuid }
+                assertEquals(inBackup.sizeBytes, recordingFiles.fileNamed(restoredRecording.fileName).length())
+                assertEquals(inBackup.durationMs, restoredRecording.durationMs)
+                assertEquals("a restored recording counts as backed up", false, restoredRecording.needsBackup)
+            }
+
             val restored = db.backupDao().getAllNotes()
-            assertEquals(inDrive, restored.size)
+            val restoredReminders = db.backupDao().getAllReminders()
+            Log.i(TAG, "restored notes=${restored.size} reminders=${restoredReminders.size}")
+            assertEquals(inDrive, restored.size + restoredReminders.size)
+            assertTrue("restored reminders count as backed up", restoredReminders.none { it.needsBackup })
             assertTrue("restored notes count as backed up", restored.none { it.needsBackup })
             assertTrue("formatting JSON came back", restored.all { it.content.startsWith("{") && it.plainContent.isNotEmpty() })
 
@@ -82,10 +109,45 @@ class LiveDriveCheck {
             Log.i(TAG, "restore 2: added=${second.added} updated=${second.updated} kept=${second.keptLocal}")
             assertEquals(0, second.added)
             assertEquals(1, second.updated)
+            assertEquals("recordings already here are not downloaded again", 0, second.recordingsAdded)
             assertEquals(stale.title, db.backupDao().getAllNotes().first { it.uuid == stale.uuid }.title)
             assertTrue(restore().nothingChanged)
         } finally {
+            db.backupDao().getAllNotes()
+                .flatMap { db.recordingDao().getForNote(it.id) }
+                .forEach { recordingFiles.fileNamed(it.fileName).delete() }
             db.close()
+        }
+    }
+
+    /**
+     * Lists the recordings in Drive and downloads the smallest into a throw-away
+     * file. The download is checked against Drive's checksum inside the Drive code,
+     * so finishing without an error means it arrived complete.
+     */
+    @Test
+    fun recordings_areListed_andOneDownloadsComplete() = runBlocking {
+        val arguments = InstrumentationRegistry.getArguments()
+        assumeTrue("Pass -e liveDrive true to run", arguments.getString("liveDrive") == "true")
+
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val prefs = BackupPrefs(context)
+        val remote = DriveRemoteBackupStore(GoogleDriveBackupService(GoogleDriveAuthManager(context, prefs), prefs))
+
+        val recordings = remote.listRecordings()
+        val noteUuids = remote.download { _, _ -> }.notes.map { it.uuid }.toSet()
+        Log.i(TAG, "recordings in Drive=${recordings.size} bytes=${recordings.sumOf { it.sizeBytes }}")
+        assertTrue("every recording names a note that is in the backup", recordings.all { it.noteUuid in noteUuids })
+        assertEquals("no recording twice", recordings.size, recordings.map { it.uuid }.toSet().size)
+
+        val smallest = recordings.minByOrNull { it.sizeBytes } ?: return@runBlocking
+        val target = File.createTempFile("live-check", ".m4a", context.cacheDir)
+        try {
+            remote.downloadRecording(smallest, target)
+            Log.i(TAG, "downloaded ${target.length()} of ${smallest.sizeBytes} bytes")
+            assertEquals(smallest.sizeBytes, target.length())
+        } finally {
+            target.delete()
         }
     }
 

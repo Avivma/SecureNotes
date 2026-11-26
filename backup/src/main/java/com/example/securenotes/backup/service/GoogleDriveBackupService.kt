@@ -1,6 +1,7 @@
 package com.example.securenotes.backup.service
 
 import com.example.securenotes.backup.auth.DriveAuthManager
+import com.example.securenotes.backup.drive.DriveBlob
 import com.example.securenotes.backup.drive.DriveRestClient
 import com.example.securenotes.backup.model.BackupException
 import com.example.securenotes.backup.model.BackupException.Reason
@@ -10,6 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+import java.io.OutputStream
 
 class GoogleDriveBackupService(
     private val auth: DriveAuthManager,
@@ -70,8 +72,55 @@ class GoogleDriveBackupService(
     override suspend fun delete(ids: Collection<String>): BatchResult = withContext(Dispatchers.IO) {
         if (ids.isEmpty()) return@withContext BatchResult(emptySet(), emptySet(), null)
         val token = auth.accessToken()
-        val existing = drive.listFiles(token, folderId()).filter { it.appId != null }.associateBy { it.appId }
-        runBatch(ids) { id -> existing[id]?.let { drive.trash(token, it.id) } }
+        val folderId = folderId()
+        val existing = drive.listFiles(token, folderId).filter { it.appId != null }.associateBy { it.appId }
+        val blobs = drive.childFolder(token, folderId, BLOB_FOLDER_NAME)
+            ?.let { drive.listBlobs(token, it) }.orEmpty()
+            .associateBy { it.properties[DriveRestClient.BLOB_ID_PROPERTY] }
+        runBatch(ids) { id ->
+            existing[id]?.let { drive.trash(token, it.id) }
+            blobs[id]?.let { drive.trash(token, it.id) }
+        }
+    }
+
+    override suspend fun uploadBlobs(blobs: List<BackupBlob>, onProgress: (Int, Int) -> Unit): BatchResult =
+        withContext(Dispatchers.IO) {
+            if (blobs.isEmpty()) return@withContext BatchResult(emptySet(), emptySet(), null)
+            val token = auth.accessToken()
+            val parentId = folderId()
+            val blobFolderId = drive.childFolder(token, parentId, BLOB_FOLDER_NAME)
+                ?: drive.createFolder(token, BLOB_FOLDER_NAME, parentId)
+            val inDrive = drive.listBlobs(token, blobFolderId)
+                .mapNotNull { it.properties[DriveRestClient.BLOB_ID_PROPERTY] }.toSet()
+            val byId = blobs.associateBy { it.id }
+            var done = 0
+            runBatch(byId.keys) { id ->
+                val blob = byId.getValue(id)
+                if (id !in inDrive) {
+                    val properties = blob.properties + (DriveRestClient.BLOB_ID_PROPERTY to id)
+                    drive.createBlob(token, blobFolderId, blob.name, blob.mimeType, properties, blob.length, blob.open)
+                }
+                onProgress(++done, blobs.size)
+            }
+        }
+
+    override suspend fun listBlobs(): List<RemoteBlob> = withContext(Dispatchers.IO) {
+        val token = auth.accessToken()
+        val folderId = existingFolderId(token) ?: return@withContext emptyList()
+        val blobFolderId = drive.childFolder(token, folderId, BLOB_FOLDER_NAME) ?: return@withContext emptyList()
+        drive.listBlobs(token, blobFolderId).map {
+            RemoteBlob(
+                id = it.properties.getValue(DriveRestClient.BLOB_ID_PROPERTY),
+                properties = it.properties - DriveRestClient.BLOB_ID_PROPERTY,
+                size = it.size,
+                driveId = it.id,
+                md5 = it.md5,
+            )
+        }
+    }
+
+    override suspend fun downloadBlob(blob: RemoteBlob, sink: OutputStream) = withContext(Dispatchers.IO) {
+        drive.downloadBlob(auth.accessToken(), DriveBlob(blob.driveId, blob.properties, blob.size, blob.md5), sink)
     }
 
     override suspend fun downloadAll(onProgress: (Int, Int) -> Unit): DownloadResult = withContext(Dispatchers.IO) {
@@ -115,7 +164,10 @@ class GoogleDriveBackupService(
             val name = drive.folderName(token, known)
             if (name != null) return known.also { remember(known, name) }
         }
-        val folders = drive.listFolders(token)
+        // A folder inside another of the app's folders holds recordings; it is not a backup folder.
+        val all = drive.listFolders(token)
+        val allIds = all.map { it.id }.toSet()
+        val folders = all.filter { folder -> folder.parentIds.none { it in allIds } }
         val found = folders.firstOrNull { folder -> drive.listFiles(token, folder.id).any { it.appId != null } }
             ?: folders.firstOrNull()
             ?: return null
@@ -163,5 +215,8 @@ class GoogleDriveBackupService(
     private companion object {
         const val DEFAULT_FOLDER_NAME = "SecureNotes Backup"
         const val FILE_EXTENSION = ".note"
+
+        /** The subfolder of the backup folder that holds the large files. */
+        const val BLOB_FOLDER_NAME = "Recordings"
     }
 }

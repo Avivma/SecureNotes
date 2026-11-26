@@ -6,10 +6,12 @@ import com.example.securenotes.backup.auth.GoogleDriveAuthManager
 import com.example.securenotes.backup.service.DriveBackupService
 import com.example.securenotes.backup.service.GoogleDriveBackupService
 import com.example.securenotes.backup.store.BackupPrefs
+import com.example.securenotes.features.backup.data.local.AndroidConnectionInfo
 import com.example.securenotes.features.backup.data.local.RoomLocalBackupStore
 import com.example.securenotes.features.backup.data.remote.DriveAccountRepositoryImp
 import com.example.securenotes.features.backup.domain.repository.DriveAccountRepository
 import com.example.securenotes.features.backup.data.remote.DriveRemoteBackupStore
+import com.example.securenotes.features.backup.domain.repository.ConnectionInfo
 import com.example.securenotes.features.backup.domain.repository.LocalBackupStore
 import com.example.securenotes.features.backup.domain.repository.RemoteBackupStore
 import dagger.Binds
@@ -26,6 +28,9 @@ abstract class BackupModule {
 
     @Binds
     abstract fun bindLocalBackupStore(store: RoomLocalBackupStore): LocalBackupStore
+
+    @Binds
+    abstract fun bindConnectionInfo(info: AndroidConnectionInfo): ConnectionInfo
 
     @Singleton
     @Binds

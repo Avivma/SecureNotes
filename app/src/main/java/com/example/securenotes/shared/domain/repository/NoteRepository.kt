@@ -10,8 +10,8 @@ interface NoteRepository {
     suspend fun getNote(noteId: Int): NoteModel?
     suspend fun insertNote(noteModel: NoteModel): Long
     suspend fun updateNote(noteModel: NoteModel): Int
-    /** Saves a copy of the note, titled [title], right beneath it. `false` if the note no longer exists. */
-    suspend fun duplicateNote(noteId: Int, title: String, createdAt: Long): Boolean
+    /** Saves a copy of the note, titled [title], right beneath it. Returns the copy's id, or `null` if the note no longer exists. */
+    suspend fun duplicateNote(noteId: Int, title: String, createdAt: Long): Int?
     suspend fun renameNote(noteId: Int, title: String, updatedAt: Long): Int
     suspend fun deleteNote(id: Int): Int
     suspend fun searchNotes(query: String): List<NoteModel>

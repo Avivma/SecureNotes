@@ -5,6 +5,9 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.example.securenotes.features.backup.data.local.RoomLocalBackupStore
+import com.example.securenotes.features.backup.domain.model.RemoteRecording
+import com.example.securenotes.features.recordings.data.RecordingFiles
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -65,6 +68,80 @@ class BackupDatabaseTest {
         assertEquals(listOf(uuid), backupDao.getDeletedNotes().map { it.uuid })
     }
 
+    @Test
+    fun recordings_waitUntilUploaded_andDeletingThemLeavesTombstones() = runBlocking {
+        db = Room.inMemoryDatabaseBuilder(context, NoteDatabase::class.java).build()
+        val backupDao = db.backupDao()
+        val recordingDao = db.recordingDao()
+        val noteId = db.noteDao().insertNote(NoteEntity(title = "t", content = "c", needsBackup = false)).toInt()
+        val first = recordingDao.insert(RecordingEntity(noteId = noteId, fileName = "a.m4a", durationMs = 1)).toInt()
+        recordingDao.insert(RecordingEntity(noteId = noteId, fileName = "b.m4a", durationMs = 2))
+        recordingDao.insert(RecordingEntity(noteId = noteId + 100, fileName = "no-note.m4a", durationMs = 3))
+
+        val waiting = backupDao.getRecordingsNeedingBackup()
+        assertEquals("the one without a note is left out", listOf("a.m4a", "b.m4a"), waiting.map { it.recording.fileName })
+        assertEquals("t", waiting.first().noteTitle)
+
+        backupDao.markRecordingsBackedUp(listOf(waiting.first().recording.uuid))
+        assertEquals(listOf("b.m4a"), backupDao.getRecordingsNeedingBackup().map { it.recording.fileName })
+
+        backupDao.markAllNeedingBackup()
+        assertEquals(2, backupDao.getRecordingsNeedingBackup().size)
+
+        recordingDao.delete(first)
+        recordingDao.deleteForNote(noteId)
+        assertEquals(
+            waiting.map { it.recording.uuid }.toSet(),
+            backupDao.getDeletedNotes().map { it.uuid }.toSet(),
+        )
+        assertTrue(recordingDao.getForNote(noteId).isEmpty())
+    }
+
+    @Test
+    fun restoredRecording_isAttachedToItsNote_andCountsAsBackedUp() = runBlocking {
+        db = Room.inMemoryDatabaseBuilder(context, NoteDatabase::class.java).build()
+        val store = RoomLocalBackupStore(db.backupDao(), RecordingFiles(context))
+        val noteId = db.noteDao().insertNote(NoteEntity(title = "t", content = "c")).toInt()
+        val noteUuid = db.backupDao().getAllNotes().single().uuid
+
+        val download = store.newRecordingDownloadFile().apply { writeText("sound") }
+        val added = store.addRestoredRecording(RemoteRecording("rec-1", noteUuid, 1_500, 7, 5), download)
+        val recording = db.recordingDao().getForNote(noteId).single()
+        val file = RecordingFiles(context).fileNamed(recording.fileName)
+        try {
+            assertTrue(added)
+            assertFalse("the temporary file became the recording", download.exists())
+            assertEquals("sound", file.readText())
+            assertEquals("rec-1", recording.uuid)
+            assertEquals(1_500L, recording.durationMs)
+            assertEquals(setOf("rec-1"), store.recordingUuids())
+            assertTrue("nothing to upload", store.recordingsNeedingBackup().isEmpty())
+
+            val orphan = store.newRecordingDownloadFile().apply { writeText("sound") }
+            assertFalse(store.addRestoredRecording(RemoteRecording("rec-2", "no-such-note", 1, 1, 5), orphan))
+            assertFalse("nothing is left behind", orphan.exists())
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun recordingWithoutItsSoundFile_isNotOfferedForUpload() = runBlocking {
+        db = Room.inMemoryDatabaseBuilder(context, NoteDatabase::class.java).build()
+        val files = RecordingFiles(context)
+        val store = RoomLocalBackupStore(db.backupDao(), files)
+        val noteId = db.noteDao().insertNote(NoteEntity(title = "t", content = "c")).toInt()
+        val real = files.newFile().apply { writeText("sound") }
+        try {
+            db.recordingDao().insert(RecordingEntity(noteId = noteId, fileName = real.name, durationMs = 1))
+            db.recordingDao().insert(RecordingEntity(noteId = noteId, fileName = "missing-file.m4a", durationMs = 1))
+
+            assertEquals(listOf(real.name), store.recordingsNeedingBackup().map { it.file.name })
+        } finally {
+            real.delete()
+        }
+    }
+
     private fun createVersion4Database(notes: List<String>) {
         val file = context.getDatabasePath(TEST_DB).apply { parentFile?.mkdirs() }
         SQLiteDatabase.openOrCreateDatabase(file, null).use { sql ->
@@ -86,12 +163,7 @@ class BackupDatabaseTest {
 
     private fun openWithAllMigrations(): NoteDatabase =
         Room.databaseBuilder(context, NoteDatabase::class.java, TEST_DB)
-            .addMigrations(
-                NoteDatabase.MIGRATION_1_2,
-                NoteDatabase.MIGRATION_2_3,
-                NoteDatabase.MIGRATION_3_4,
-                NoteDatabase.MIGRATION_4_5,
-            )
+            .addMigrations(*NoteDatabase.ALL_MIGRATIONS)
             .build()
 
     private companion object {

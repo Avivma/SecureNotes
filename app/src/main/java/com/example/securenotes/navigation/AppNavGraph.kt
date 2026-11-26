@@ -10,6 +10,7 @@ import com.example.securenotes.features.backup.ui.screen.BackupScreen
 import com.example.securenotes.features.biometric.ui.compose.BiometricScreen
 import com.example.securenotes.features.home.ui.screen.HomeScreen
 import com.example.securenotes.features.modifynote.ui.screen.ModifyNoteScreen
+import com.example.securenotes.features.recordings.ui.NoteRecordingsScreen
 import com.example.securenotes.shared.search.ui.compose.SearchScreen
 import com.example.securenotes.shared.utils.Consts
 import kotlinx.serialization.Serializable
@@ -32,6 +33,10 @@ fun AppNavGraph(navController: NavHostController) {
                 searchText = route.searchText,
             )
         }
+        composable<ScreensRoute.NoteRecordings> { backStackEntry ->
+            val route = backStackEntry.toRoute<ScreensRoute.NoteRecordings>()
+            NoteRecordingsScreen(noteId = route.noteId, startRecording = route.startRecording)
+        }
         composable<ScreensRoute.Search> {
             SearchScreen(viewModel = hiltViewModel())
         }
@@ -52,6 +57,8 @@ sealed class ScreensRoute {
         val noteId: Int = Consts.NO_ID,
         val searchText: String = ""
     ) : ScreensRoute()
+    @Serializable
+    data class NoteRecordings(val noteId: Int, val startRecording: Boolean = false) : ScreensRoute()
     @Serializable
     data object Search : ScreensRoute()
     @Serializable

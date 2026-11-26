@@ -4,8 +4,8 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 
 /**
- * A note deleted since the last Drive backup. The note row itself is gone, so
- * this is what tells the next backup to delete the note's file from Drive.
+ * A note (or a reminder) deleted since the last Drive backup. The row itself is
+ * gone, so this is what tells the next backup to delete its file from Drive.
  */
 @Entity(tableName = DeletedNoteEntity.TABLE_NAME)
 data class DeletedNoteEntity(

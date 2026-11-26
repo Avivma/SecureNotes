@@ -26,8 +26,6 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -40,11 +38,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -53,10 +53,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.securenotes.R
 import com.example.securenotes.features.modifynote.ui.ModifyNoteViewModel
 import com.example.securenotes.features.modifynote.ui.components.ModalsView
+import com.example.securenotes.features.modifynote.ui.components.NoteExtrasBar
 import com.example.securenotes.features.modifynote.ui.components.NoteEditorSection
 import com.example.securenotes.features.modifynote.ui.components.SearchBarSection
 import com.example.securenotes.features.modifynote.ui.components.formatting.FormattingToolbarSection
@@ -72,12 +74,19 @@ import com.example.securenotes.features.modifynote.ui.state.ModifyNoteIntention
 import com.example.securenotes.features.modifynote.ui.state.ModifyNoteUiState
 import com.example.securenotes.features.modifynote.ui.utils.ModifyNoteViewsManager.ViewData
 import com.example.securenotes.features.modifynote.ui.utils.ModifyNoteViewsManager.ViewFocus
+import com.example.securenotes.features.recordings.ui.RecordingsIntention
+import com.example.securenotes.features.recordings.ui.RecordingsViewModel
 import com.example.securenotes.navigation.Navigation
 import com.example.securenotes.shared.search.SearchHelper
+import com.example.securenotes.shared.ui.components.AppDropdownMenu
+import com.example.securenotes.shared.ui.components.AppMenuDivider
+import com.example.securenotes.shared.ui.components.AppMenuItem
 import com.example.securenotes.shared.ui.locals.LocalNavigationViewModel
 import com.example.securenotes.shared.ui.messagehandler.ToastHandler
 import com.example.securenotes.shared.ui.theme.Nocturne
+import com.example.securenotes.shared.utils.Consts
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 
 data class ModifyNoteActions(
     val onBack: () -> Unit,
@@ -94,6 +103,9 @@ data class ModifyNoteActions(
     val onClearSearch: () -> Unit,
     val onRevealSearch: () -> Unit,
     val onDelete: () -> Unit,
+    val onRecordings: () -> Unit,
+    /** Opens the note's recordings and starts a new one right away. */
+    val onRecord: () -> Unit,
     val onTitleChanged: (String) -> Unit,
     val onTitleFocused: () -> Unit,
     val onContentFocused: () -> Unit,
@@ -106,8 +118,11 @@ fun ModifyNoteScreen(
     viewModel: ModifyNoteViewModel,
     noteId: Int,
     searchText: String,
+    recordingsViewModel: RecordingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val recordingsState by recordingsViewModel.state.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val navigationViewModel = LocalNavigationViewModel.current
@@ -130,6 +145,11 @@ fun ModifyNoteScreen(
 
     LaunchedEffect(noteId) {
         viewModel.action(ModifyNoteIntention.Init(noteId, searchText))
+    }
+
+    // The recordings count follows the note's id, which a new note gets with its first save.
+    LaunchedEffect(state.noteId) {
+        recordingsViewModel.action(RecordingsIntention.ShowNote(state.noteId))
     }
 
     DisposableEffect(lifecycleOwner) {
@@ -193,6 +213,25 @@ fun ModifyNoteScreen(
         contentEditTextRef?.isFocusableInTouchMode = false
     }
 
+    fun hideKeyboard() {
+        val imm = context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+        val view = (context as? android.app.Activity)?.currentFocus
+        if (view != null) imm.hideSoftInputFromWindow(view.windowToken, 0)
+    }
+
+    fun openRecordings(startRecording: Boolean) {
+        // A new note is saved first, so there is a note for the recordings to belong to.
+        scope.launch {
+            val savedId = viewModel.ensureNoteSaved()
+            if (savedId != Consts.NO_ID) {
+                // Otherwise the keyboard stays up and covers the Record button.
+                hideKeyboard()
+                disableEditTexts()
+                navigationViewModel.navigateTo(Navigation.ToNoteRecordings(savedId, startRecording))
+            }
+        }
+    }
+
     BackHandler {
         if (isSearchVisible) {
             viewModel.action(ModifyNoteIntention.HideSearch)
@@ -216,6 +255,7 @@ fun ModifyNoteScreen(
         showFormattingToolbar = contentFocused,
         formattingActiveState = activeFormattingState,
         isRichPanelOpen = isRichPanelOpen,
+        recordingsCount = recordingsState.recordings.size,
         onFormatAction = { action -> formattingController?.perform(action) },
         onRichPanelOpenChange = { isRichPanelOpen = it },
         actions = ModifyNoteActions(
@@ -259,6 +299,8 @@ fun ModifyNoteScreen(
             onClearSearch = { viewModel.action(ModifyNoteIntention.ClearSearch) },
             onRevealSearch = { viewModel.action(ModifyNoteIntention.RevealSearch) },
             onDelete = { viewModel.action(ModifyNoteIntention.RemoveNote(noteId, displayDialog = true)) },
+            onRecordings = { openRecordings(false) },
+            onRecord = { openRecordings(true) },
             onTitleChanged = { viewModel.action(ModifyNoteIntention.TitleChanged(it)) },
             onTitleFocused = {
                 contentFocused = false
@@ -338,6 +380,7 @@ private fun DisplayModifyNoteScreen(
     showFormattingToolbar: Boolean,
     formattingActiveState: FormattingActiveState,
     isRichPanelOpen: Boolean,
+    recordingsCount: Int,
     onFormatAction: (FormatAction) -> Unit,
     onRichPanelOpenChange: (Boolean) -> Unit,
     actions: ModifyNoteActions,
@@ -419,6 +462,15 @@ private fun DisplayModifyNoteScreen(
                 }
             }
 
+            // Voice recordings of this note
+            IconButton(onClick = actions.onRecord) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_mic),
+                    contentDescription = "Record",
+                    tint = Nocturne.onSurfaceVariant,
+                )
+            }
+
             // Save
             IconButton(
                 onClick = actions.onSave,
@@ -436,33 +488,24 @@ private fun DisplayModifyNoteScreen(
                 IconButton(onClick = actions.onMenuClick) {
                     Icon(Icons.Default.MoreVert, contentDescription = "More options", tint = Nocturne.primary)
                 }
-                DropdownMenu(
-                    expanded = showMenu,
-                    onDismissRequest = onMenuDismissed,
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("Search") },
-                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                        onClick = {
-                            onMenuDismissed()
-                            actions.onRevealSearch()
-                        },
+                AppDropdownMenu(isOpen = showMenu, onDismiss = onMenuDismissed) {
+                    AppMenuItem(
+                        "Search",
+                        rememberVectorPainter(Icons.Default.Search),
+                        onMenuDismissed,
+                        onClick = actions.onRevealSearch,
                     )
-                    DropdownMenuItem(
-                        text = { Text("Delete") },
-                        leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
-                        onClick = {
-                            onMenuDismissed()
-                            actions.onDelete()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("About") },
-                        leadingIcon = { Icon(Icons.Default.Info, contentDescription = null) },
-                        onClick = {
-                            onMenuDismissed()
-                            showAboutDialog = true
-                        },
+                    AppMenuItem("About", rememberVectorPainter(Icons.Default.Info), onMenuDismissed) {
+                        showAboutDialog = true
+                    }
+                    // Set apart: it is the only action that loses something.
+                    AppMenuDivider()
+                    AppMenuItem(
+                        "Delete",
+                        rememberVectorPainter(Icons.Default.Delete),
+                        onMenuDismissed,
+                        Nocturne.error,
+                        onClick = actions.onDelete,
                     )
                 }
             }
@@ -481,6 +524,12 @@ private fun DisplayModifyNoteScreen(
                 onClearSearch = actions.onClearSearch,
             )
         }
+
+        // What hangs on the note besides its text: its voice recordings
+        NoteExtrasBar(
+            recordingsCount = recordingsCount,
+            onRecordingsClick = actions.onRecordings,
+        )
 
         // Editor
         NoteEditorSection(
@@ -559,6 +608,7 @@ private val noopActions = ModifyNoteActions(
     onSave = {}, onMenuClick = {}, onSearch = {}, onSearchNext = {},
     onSearchPrev = {}, onCancelSearch = {}, onClearSearch = {},
     onRevealSearch = {}, onDelete = {},
+    onRecordings = {}, onRecord = {},
     onTitleChanged = {},
     onTitleFocused = {}, onContentFocused = {},
     onTitleEditTextReady = {}, onContentEditTextReady = {},
@@ -579,6 +629,7 @@ private fun DisplayModifyNoteEditorPreview() {
             showFormattingToolbar = true,
             formattingActiveState = FormattingActiveState(inlineStyles = setOf(InlineStyle.BOLD)),
             isRichPanelOpen = true,
+            recordingsCount = 2,
             onFormatAction = {},
             onRichPanelOpenChange = {},
             actions = noopActions,

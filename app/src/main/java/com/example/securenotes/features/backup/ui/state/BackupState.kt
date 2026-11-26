@@ -19,6 +19,11 @@ data class BackupState(
     val errorMessage: String? = null,
     /** True right after connecting when Drive already holds a backup this install never made. */
     val isRestoreOffered: Boolean = false,
+    /**
+     * Set while asking whether to upload recordings over mobile data: how many
+     * bytes of recordings are waiting.
+     */
+    val mobileDataQuestionBytes: Long? = null,
 ) {
     val isTransferring: Boolean get() = transfer != null
 }
@@ -37,6 +42,10 @@ sealed class BackupIntention {
     data class RenameFolder(val name: String) : BackupIntention()
 
     data object BackUpNow : BackupIntention()
+
+    /** The user agreed to upload the waiting recordings over mobile data. */
+    data object BackUpOnMobileData : BackupIntention()
+    data object DismissMobileDataQuestion : BackupIntention()
 
     data object Restore : BackupIntention()
 

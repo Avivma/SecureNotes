@@ -97,6 +97,8 @@ fun BackupScreen(viewModel: BackupViewModel) {
         onBackUpNow = { viewModel.action(BackupIntention.BackUpNow) },
         onRestore = { viewModel.action(BackupIntention.Restore) },
         onDismissRestoreOffer = { viewModel.action(BackupIntention.DismissRestoreOffer) },
+        onBackUpOnMobileData = { viewModel.action(BackupIntention.BackUpOnMobileData) },
+        onDismissMobileDataQuestion = { viewModel.action(BackupIntention.DismissMobileDataQuestion) },
     )
 }
 
@@ -110,6 +112,8 @@ private fun BackupContent(
     onBackUpNow: () -> Unit,
     onRestore: () -> Unit,
     onDismissRestoreOffer: () -> Unit,
+    onBackUpOnMobileData: () -> Unit = {},
+    onDismissMobileDataQuestion: () -> Unit = {},
 ) {
     var confirmDisconnect by remember { mutableStateOf(false) }
     var confirmRestore by remember { mutableStateOf(false) }
@@ -185,7 +189,8 @@ private fun BackupContent(
                         "\u2022 Notes only in the backup are added.\n" +
                         "\u2022 For notes in both places, the copy edited later is kept.\n" +
                         "\u2022 Notes only on this phone are not touched.\n" +
-                        "\u2022 Notes you deleted since the last backup are not brought back.",
+                        "\u2022 Notes you deleted since the last backup are not brought back.\n\n" +
+                        "Reminders and voice recordings follow the same rules.",
                     color = Nocturne.onSurfaceVariant,
                     fontSize = 14.sp,
                 )
@@ -200,6 +205,28 @@ private fun BackupContent(
                 TextButton(onClick = dismiss) {
                     Text(if (state.isRestoreOffered) "Not now" else "Cancel", color = Nocturne.onSurfaceVariant)
                 }
+            },
+        )
+    }
+
+    state.mobileDataQuestionBytes?.let { bytes ->
+        AlertDialog(
+            onDismissRequest = onDismissMobileDataQuestion,
+            containerColor = Nocturne.surfaceContainerHigh,
+            title = { Text("Upload recordings on mobile data?", color = Nocturne.onSurface) },
+            text = {
+                Text(
+                    "About ${bytes / (1024 * 1024)} MB of voice recordings are waiting to be backed up, " +
+                        "and this phone is not on Wi-Fi.",
+                    color = Nocturne.onSurfaceVariant,
+                    fontSize = 14.sp,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = onBackUpOnMobileData) { Text("Upload anyway", color = Nocturne.primary) }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismissMobileDataQuestion) { Text("Not now", color = Nocturne.onSurfaceVariant) }
             },
         )
     }

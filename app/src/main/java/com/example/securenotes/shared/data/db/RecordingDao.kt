@@ -1,0 +1,51 @@
+package com.example.securenotes.shared.data.db
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Transaction
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface RecordingDao {
+
+    @Query("SELECT * FROM recordings ORDER BY createdAt ASC, id ASC")
+    fun observeAll(): Flow<List<RecordingEntity>>
+
+    @Query("SELECT * FROM recordings WHERE noteId = :noteId ORDER BY createdAt ASC, id ASC")
+    fun observeForNote(noteId: Int): Flow<List<RecordingEntity>>
+
+    @Query("SELECT * FROM recordings WHERE noteId = :noteId ORDER BY createdAt ASC, id ASC")
+    suspend fun getForNote(noteId: Int): List<RecordingEntity>
+
+    @Query("SELECT * FROM recordings WHERE id = :id")
+    suspend fun get(id: Int): RecordingEntity?
+
+    @Insert
+    suspend fun insert(recording: RecordingEntity): Long
+
+    /** Deletes the recording and leaves a tombstone so the next Drive backup deletes it there too. */
+    @Transaction
+    suspend fun delete(id: Int): Int {
+        val recording = get(id) ?: return 0
+        insertDeleted(listOf(DeletedNoteEntity(recording.uuid)))
+        return deleteRow(id)
+    }
+
+    /** Deletes every recording of the note, leaving a tombstone for each. */
+    @Transaction
+    suspend fun deleteForNote(noteId: Int): Int {
+        insertDeleted(getForNote(noteId).map { DeletedNoteEntity(it.uuid) })
+        return deleteRowsForNote(noteId)
+    }
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertDeleted(deleted: List<DeletedNoteEntity>)
+
+    @Query("DELETE FROM recordings WHERE id = :id")
+    suspend fun deleteRow(id: Int): Int
+
+    @Query("DELETE FROM recordings WHERE noteId = :noteId")
+    suspend fun deleteRowsForNote(noteId: Int): Int
+}

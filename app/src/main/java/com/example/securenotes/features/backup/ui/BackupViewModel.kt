@@ -10,6 +10,7 @@ import com.example.securenotes.features.backup.domain.model.DriveFailure
 import com.example.securenotes.features.backup.domain.model.DriveFailureException
 import com.example.securenotes.features.backup.domain.model.RestoreResult
 import com.example.securenotes.features.backup.domain.usecase.BackupNotesUseCase
+import com.example.securenotes.features.backup.domain.usecase.RecordingsWaitingOnMobileDataUseCase
 import com.example.securenotes.features.backup.domain.usecase.ConnectDriveUseCase
 import com.example.securenotes.features.backup.domain.usecase.DisconnectDriveUseCase
 import com.example.securenotes.features.backup.domain.usecase.FinishConnectDriveUseCase
@@ -19,6 +20,7 @@ import com.example.securenotes.features.backup.domain.usecase.ObservePendingBack
 import com.example.securenotes.features.backup.domain.usecase.RenameBackupFolderUseCase
 import com.example.securenotes.features.backup.domain.usecase.RestoreNotesUseCase
 import com.example.securenotes.features.backup.domain.usecase.ShouldOfferRestoreUseCase
+import com.example.securenotes.features.reminder.domain.RescheduleRemindersUseCase
 import com.example.securenotes.features.backup.ui.state.BackupEvent
 import com.example.securenotes.features.backup.ui.state.BackupIntention
 import com.example.securenotes.features.backup.ui.state.BackupState
@@ -48,8 +50,10 @@ class BackupViewModel @Inject constructor(
     private val disconnectDrive: DisconnectDriveUseCase,
     private val renameBackupFolder: RenameBackupFolderUseCase,
     private val backupNotes: BackupNotesUseCase,
+    private val recordingsWaitingOnMobileData: RecordingsWaitingOnMobileDataUseCase,
     private val restoreNotes: RestoreNotesUseCase,
     private val shouldOfferRestore: ShouldOfferRestoreUseCase,
+    private val rescheduleReminders: RescheduleRemindersUseCase,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(BackupState())
@@ -81,11 +85,32 @@ class BackupViewModel @Inject constructor(
                 showMessage("Google Drive disconnected")
             }
             is BackupIntention.RenameFolder -> runBusy { renameBackupFolder(intention.name) }
-            BackupIntention.BackUpNow -> transfer(isRestore = false) { onProgress -> messageFor(backupNotes(onProgress)) }
-            BackupIntention.Restore -> transfer(isRestore = true) { onProgress -> messageFor(restoreNotes(onProgress)) }
+            BackupIntention.BackUpNow -> askOrBackUp()
+            BackupIntention.BackUpOnMobileData -> {
+                _state.update { it.copy(mobileDataQuestionBytes = null) }
+                backUp()
+            }
+            BackupIntention.DismissMobileDataQuestion -> _state.update { it.copy(mobileDataQuestionBytes = null) }
+            BackupIntention.Restore -> transfer(isRestore = true) { onProgress ->
+                val result = restoreNotes(onProgress)
+                // The backup may hold reminders that this phone never scheduled.
+                rescheduleReminders()
+                messageFor(result)
+            }
             BackupIntention.DismissRestoreOffer -> _state.update { it.copy(isRestoreOffered = false) }
         }
     }
+
+    /** Large recordings are not sent over mobile data without asking. */
+    private fun askOrBackUp() {
+        if (_state.value.isBusy || _state.value.isTransferring) return
+        viewModelScope.launch {
+            val waiting = recordingsWaitingOnMobileData()
+            if (waiting == null) backUp() else _state.update { it.copy(mobileDataQuestionBytes = waiting) }
+        }
+    }
+
+    private fun backUp() = transfer(isRestore = false) { onProgress -> messageFor(backupNotes(onProgress)) }
 
     private suspend fun connect() {
         when (val outcome = connectDrive()) {
@@ -164,7 +189,7 @@ class BackupViewModel @Inject constructor(
                 if (done.isEmpty()) "Backup stopped" else "Backup stopped ($done so far)"
             }
             else -> {
-                showError("${result.failed} notes could not be backed up. Tap Back up now to try again.")
+                showError("${result.failed} items could not be backed up. Tap Back up now to try again.")
                 "Backup finished with problems"
             }
         }
@@ -174,10 +199,19 @@ class BackupViewModel @Inject constructor(
         val done = listOfNotNull(
             result.added.takeIf { it > 0 }?.let { "$it added" },
             result.updated.takeIf { it > 0 }?.let { "$it updated" },
+            result.recordingsAdded.takeIf { it > 0 }?.let { "$it recordings added" },
         ).joinToString(", ")
         val unreadable = if (result.unreadable > 0) " (${result.unreadable} files could not be read)" else ""
+        val problems = listOfNotNull(
+            result.stoppedBy?.let { "Downloading recordings stopped: ${messageFor(it, null)}" },
+            result.recordingsFailed.takeIf { it > 0 }
+                ?.let { "$it recordings could not be downloaded. Tap Restore from Drive to try again." },
+            result.recordingsSkipped.takeIf { it > 0 }
+                ?.let { "$it recordings were left in Drive: their note is not on this phone." },
+        )
+        if (problems.isNotEmpty()) showError(problems.joinToString("\n"))
         return if (result.nothingChanged) {
-            "Nothing to restore: your notes are already up to date$unreadable"
+            "Nothing to restore: everything is already up to date$unreadable"
         } else {
             "Restore finished: $done$unreadable"
         }

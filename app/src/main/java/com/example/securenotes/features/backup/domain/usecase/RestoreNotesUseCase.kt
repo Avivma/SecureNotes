@@ -1,5 +1,8 @@
 package com.example.securenotes.features.backup.domain.usecase
 
+import com.example.securenotes.features.backup.domain.model.DriveFailure
+import com.example.securenotes.features.backup.domain.model.DriveFailureException
+import com.example.securenotes.features.backup.domain.model.RecordingRestorePlan
 import com.example.securenotes.features.backup.domain.model.RestorePlan
 import com.example.securenotes.features.backup.domain.model.RestoreResult
 import com.example.securenotes.features.backup.domain.repository.LocalBackupStore
@@ -18,11 +21,15 @@ class ShouldOfferRestoreUseCase @Inject constructor(private val remote: RemoteBa
 }
 
 /**
- * "Restore": reads every note from the Drive folder and merges it into the
- * notes on the phone, following the rules of [RestorePlan].
+ * "Restore": reads every note and reminder from the Drive folder and merges
+ * them into what is on the phone, following the rules of [RestorePlan].
  *
- * Everything is downloaded first and then applied in one database transaction,
- * so a restore that fails half way changes nothing.
+ * Notes and reminders are downloaded first and then applied in one database
+ * transaction, so a restore that fails there changes nothing.
+ *
+ * Recordings come after, one by one, following [RecordingRestorePlan]: each
+ * needs its note to be on the phone already. If they stop half way, what
+ * arrived stays, and the next restore continues with the rest.
  */
 class RestoreNotesUseCase @Inject constructor(
     private val local: LocalBackupStore,
@@ -35,13 +42,54 @@ class RestoreNotesUseCase @Inject constructor(
             .groupBy { it.uuid }
             .map { (_, copies) -> copies.maxBy { it.lastModified } }
 
-        val plan = RestorePlan.of(local.allNotes(), backup, local.deletedNoteUuids())
-        if (plan.changesCount > 0) local.applyRestore(plan.toInsert, plan.toUpdate)
+        val backupReminders = downloaded.reminders
+            .groupBy { it.uuid }
+            .map { (_, copies) -> copies.maxBy { it.lastModified } }
+
+        val plan = RestorePlan.of(
+            local = local.allNotes(),
+            backup = backup,
+            deletedLocally = local.deletedNoteUuids(),
+            localReminders = local.allReminders(),
+            backupReminders = backupReminders,
+        )
+        if (plan.changesCount > 0) local.applyRestore(plan)
+
+        val recordingPlan = RecordingRestorePlan.of(
+            backup = remote.listRecordings(),
+            onPhone = local.recordingUuids(),
+            deletedLocally = local.deletedNoteUuids(),
+            noteUuidsOnPhone = local.allNotes().map { it.uuid }.toSet(),
+        )
+        var recordingsAdded = 0
+        var recordingsFailed = 0
+        var stoppedBy: DriveFailure? = null
+        for ((index, recording) in recordingPlan.toDownload.withIndex()) {
+            val file = local.newRecordingDownloadFile()
+            try {
+                remote.downloadRecording(recording, file)
+                if (local.addRestoredRecording(recording, file)) recordingsAdded++ else recordingsFailed++
+            } catch (e: DriveFailureException) {
+                file.delete()
+                // A problem that would repeat for every recording ends the downloads.
+                if (e.failure != DriveFailure.UNKNOWN) {
+                    stoppedBy = e.failure
+                    break
+                }
+                recordingsFailed++
+            }
+            onProgress(index + 1, recordingPlan.toDownload.size)
+        }
+
         return RestoreResult(
-            added = plan.toInsert.size,
-            updated = plan.toUpdate.size,
+            added = plan.toInsert.size + plan.remindersToInsert.size,
+            updated = plan.toUpdate.size + plan.remindersToUpdate.size,
             keptLocal = plan.keptLocal,
             unreadable = downloaded.unreadable,
+            recordingsAdded = recordingsAdded,
+            recordingsSkipped = recordingPlan.skipped,
+            recordingsFailed = recordingsFailed,
+            stoppedBy = stoppedBy,
         )
     }
 }

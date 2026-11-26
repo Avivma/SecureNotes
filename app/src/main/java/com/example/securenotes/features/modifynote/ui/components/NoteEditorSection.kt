@@ -96,7 +96,7 @@ fun NoteEditorSection(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT,
                     )
-                    hint = "Enter note title..."
+                    hint = "Enter title..."
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 28f)
                     setTypeface(typeface, Typeface.BOLD)
                     setTextColor(onSurfaceArgb)

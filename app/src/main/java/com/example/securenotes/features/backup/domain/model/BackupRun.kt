@@ -8,8 +8,9 @@ data class BackupDestination(
 )
 
 /**
- * What Drive did with a batch of notes. [failed] are single notes that could
- * not be processed; [stoppedBy] is a problem that ended the batch early.
+ * What Drive did with a batch of notes and reminders, by uuid. [failed] are
+ * single items that could not be processed; [stoppedBy] is a problem that ended
+ * the batch early.
  */
 data class RemoteBatch(
     val succeeded: Set<String>,
@@ -17,24 +18,31 @@ data class RemoteBatch(
     val stoppedBy: DriveFailure?,
 )
 
-/** The notes read from Drive. [unreadable] files were skipped (download failed or content corrupt). */
+/** What was read from Drive. [unreadable] files were skipped (download failed or content corrupt). */
 data class RemoteNotes(
     val notes: List<BackupNote>,
     val unreadable: Int,
+    val reminders: List<BackupReminder> = emptyList(),
 )
 
-/** Outcome of one "Restore". */
+/** Outcome of one "Restore". [added] and [updated] cover notes and reminders together. */
 data class RestoreResult(
     val added: Int,
     val updated: Int,
     /** Notes whose copy on the phone is the same or newer, so they were left as they are. */
     val keptLocal: Int,
     val unreadable: Int,
+    val recordingsAdded: Int = 0,
+    /** Recordings left in Drive because their note is not on the phone. */
+    val recordingsSkipped: Int = 0,
+    val recordingsFailed: Int = 0,
+    /** Set when downloading recordings ended early; notes and reminders were already restored. */
+    val stoppedBy: DriveFailure? = null,
 ) {
-    val nothingChanged: Boolean get() = added == 0 && updated == 0
+    val nothingChanged: Boolean get() = added == 0 && updated == 0 && recordingsAdded == 0
 }
 
-/** Outcome of one "Back up now". */
+/** Outcome of one "Back up now". The counts cover notes, reminders and recordings together. */
 data class BackupResult(
     val uploaded: Int,
     val deleted: Int,
