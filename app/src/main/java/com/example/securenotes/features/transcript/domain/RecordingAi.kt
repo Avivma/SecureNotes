@@ -27,8 +27,12 @@ enum class AiFailure(val message: String) {
  * the user's computer would be another implementation.
  */
 interface RecordingAi {
-    /** Sends [request], with the sound file [audio] if there is one, and returns the answer's text. */
-    suspend fun ask(request: String, audio: File?): AiAnswer
+    /**
+     * Sends [request], with the sound file [audio] if there is one, and returns
+     * the answer's text. [job] says what the request is for, so the service can
+     * pick what suits it.
+     */
+    suspend fun ask(job: AiTaskKind, request: String, audio: File?): AiAnswer
 }
 
 /** The user's own key for the AI service. It is kept on this phone only. */

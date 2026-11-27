@@ -10,7 +10,7 @@ class TranscribeRecordingUseCase @Inject constructor(
 ) {
     /** @return `null` when the transcript was saved, or why there is none. */
     suspend operator fun invoke(recordingId: Int, audio: File): AiFailure? =
-        when (val answer = ai.ask(REQUEST, audio).orNoSpeech()) {
+        when (val answer = ai.ask(AiTaskKind.TRANSCRIBE, REQUEST, audio).orNoSpeech()) {
             is AiAnswer.Failure -> answer.reason
             is AiAnswer.Text -> {
                 texts.saveTranscript(recordingId, answer.text)
@@ -37,9 +37,9 @@ class SummarizeRecordingUseCase @Inject constructor(
     suspend operator fun invoke(recordingId: Int, audio: File): AiFailure? {
         val transcript = texts.transcriptOf(recordingId)
         val answer = if (transcript.isNullOrBlank()) {
-            ai.ask(REQUEST_FOR_SOUND, audio)
+            ai.ask(AiTaskKind.SUMMARIZE, REQUEST_FOR_SOUND, audio)
         } else {
-            ai.ask(REQUEST_FOR_TEXT + transcript, audio = null)
+            ai.ask(AiTaskKind.SUMMARIZE, REQUEST_FOR_TEXT + transcript, audio = null)
         }
         return when (val result = answer.orNoSpeech()) {
             is AiAnswer.Failure -> result.reason
@@ -62,7 +62,8 @@ class SummarizeRecordingUseCase @Inject constructor(
 private const val NO_SPEECH = "NO SPEECH"
 
 private fun AiAnswer.orNoSpeech(): AiAnswer = when {
-    this is AiAnswer.Text && text.isBlank() -> AiAnswer.Failure(AiFailure.REFUSED)
+    // A finished answer with nothing in it: there was nothing to write down.
+    this is AiAnswer.Text && text.isBlank() -> AiAnswer.Failure(AiFailure.NO_SPEECH)
     this is AiAnswer.Text && text.trim().startsWith(NO_SPEECH, ignoreCase = true) -> AiAnswer.Failure(AiFailure.NO_SPEECH)
     this is AiAnswer.Text -> AiAnswer.Text(text.trim())
     else -> this

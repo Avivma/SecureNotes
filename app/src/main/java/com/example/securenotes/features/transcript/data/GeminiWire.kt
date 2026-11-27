@@ -2,6 +2,7 @@ package com.example.securenotes.features.transcript.data
 
 import com.example.securenotes.features.transcript.domain.AiAnswer
 import com.example.securenotes.features.transcript.domain.AiFailure
+import com.example.securenotes.features.transcript.domain.AiTaskKind
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -27,8 +28,16 @@ object GeminiWire {
     const val REVISION_HEADER = "Api-Revision"
     const val REVISION = "2026-05-20"
 
-    /** The model used unless the user sets another; the one AI Mode showed as "4 Hydrogen". */
-    const val DEFAULT_MODEL = "gemini-4-hydrogen"
+    /**
+     * The models to try, best first; the next one is tried when a model answers
+     * that it is too busy. Seen with a free key on 27/11/2026: the large models
+     * ("4 Hydrogen" is the one AI Mode uses) refused as busy every time, the
+     * transcription model and the light model answered.
+     */
+    fun modelsFor(job: AiTaskKind): List<String> = when (job) {
+        AiTaskKind.TRANSCRIBE -> listOf("gemini-4-hydrogen", "gemini-3.5-transcribe", "gemini-3.5-flash-lite")
+        AiTaskKind.SUMMARIZE -> listOf("gemini-4-hydrogen", "gemini-3.5-flash-lite")
+    }
 
     /** What the app's `.m4a` recordings are called in the API's list of sound types. */
     const val RECORDING_MIME = "audio/m4a"
@@ -47,7 +56,7 @@ object GeminiWire {
 
     const val AFTER_AUDIO = "\"}]}"
 
-    /** Reads the service's reply: its text, or which kind of failure it is. */
+    /** Reads the service's reply: its text (empty if it finished with nothing to say), or which kind of failure it is. */
     fun parse(httpCode: Int, body: String): AiAnswer {
         if (httpCode !in 200..299) return AiAnswer.Failure(failureOf(httpCode, body))
         // The service wraps some replies in a list of one.
@@ -59,7 +68,9 @@ object GeminiWire {
             .filter { it.string("type") == "text" }
             .mapNotNull { it.string("text") }
             .joinToString("")
-        return if (text.isBlank()) AiAnswer.Failure(AiFailure.REFUSED) else AiAnswer.Text(text)
+        // The transcription model answers a recording without speech with a finished reply that has no text.
+        val finishedEmpty = text.isBlank() && json?.string("status") == "completed"
+        return if (text.isBlank() && !finishedEmpty) AiAnswer.Failure(AiFailure.REFUSED) else AiAnswer.Text(text)
     }
 
     /**

@@ -51,6 +51,11 @@ class GeminiWireTest {
     @Test
     fun answerWithoutText_isARefusal() {
         assertEquals(AiAnswer.Failure(AiFailure.REFUSED), GeminiWire.parse(200, """{"status":"failed","steps":[]}"""))
+        assertEquals(
+            "finished with nothing to say: an empty answer, not a failure",
+            AiAnswer.Text(""),
+            GeminiWire.parse(200, """{"status":"completed","steps":[{"type":"thought"}]}"""),
+        )
         assertEquals(AiAnswer.Failure(AiFailure.REFUSED), GeminiWire.parse(200, "not json"))
     }
 
@@ -69,6 +74,8 @@ class GeminiWireTest {
         assertEquals(AiFailure.LIMIT_REACHED, failure(429))
         assertEquals(AiFailure.TOO_LARGE, failure(413))
         assertEquals(AiFailure.BUSY, failure(503))
+        // What a busy model really answered on 27/11/2026.
+        assertEquals(AiFailure.BUSY, failure(503, """{"error":{"message":"high demand","code":"service_unavailable"}}"""))
         assertEquals(AiFailure.UNKNOWN, failure(400))
         assertEquals(AiFailure.UNKNOWN, failure(404, "<html>"))
     }

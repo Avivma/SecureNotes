@@ -8,6 +8,7 @@ import com.example.securenotes.core.di.IODispatcher
 import com.example.securenotes.features.transcript.domain.AiAnswer
 import com.example.securenotes.features.transcript.domain.AiFailure
 import com.example.securenotes.features.transcript.domain.AiKeyStore
+import com.example.securenotes.features.transcript.domain.AiTaskKind
 import com.example.securenotes.features.transcript.domain.RecordingAi
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
@@ -41,15 +42,25 @@ class GeminiRecordingAi @Inject constructor(
         .readTimeout(180, TimeUnit.SECONDS)
         .build()
 
-    override suspend fun ask(request: String, audio: File?): AiAnswer = withContext(ioDispatcher) {
+    override suspend fun ask(job: AiTaskKind, request: String, audio: File?): AiAnswer = withContext(ioDispatcher) {
         val key = keyStore.key()?.takeIf(String::isNotBlank) ?: return@withContext AiAnswer.Failure(AiFailure.NO_KEY)
         if (audio != null && audio.length() > GeminiWire.MAX_AUDIO_BYTES) {
             return@withContext AiAnswer.Failure(AiFailure.TOO_LARGE)
         }
+        // A busy model answers at once, so trying the next one costs a moment only.
+        var answer: AiAnswer = AiAnswer.Failure(AiFailure.BUSY)
+        for (model in GeminiWire.modelsFor(job)) {
+            answer = send(key, model, request, audio)
+            if (answer != AiAnswer.Failure(AiFailure.BUSY)) break
+        }
+        answer
+    }
+
+    private fun send(key: String, model: String, request: String, audio: File?): AiAnswer {
         val body = if (audio == null) {
-            GeminiWire.textOnly(GeminiWire.DEFAULT_MODEL, request).toRequestBody(JSON)
+            GeminiWire.textOnly(model, request).toRequestBody(JSON)
         } else {
-            AudioRequestBody(GeminiWire.beforeAudio(GeminiWire.DEFAULT_MODEL, request), audio)
+            AudioRequestBody(GeminiWire.beforeAudio(model, request), audio)
         }
         val call = Request.Builder()
             .url(GeminiWire.URL)
@@ -57,11 +68,13 @@ class GeminiRecordingAi @Inject constructor(
             .header(GeminiWire.REVISION_HEADER, GeminiWire.REVISION)
             .post(body)
             .build()
-        try {
+        return try {
             http.newCall(call).execute().use { response ->
                 val answer = GeminiWire.parse(response.code, response.body?.string().orEmpty())
                 // Never the answer itself: only how the call went.
-                if (BuildConfig.DEBUG) Log.d(TAG, "http ${response.code} -> ${(answer as? AiAnswer.Failure)?.reason ?: "text"}")
+                if (BuildConfig.DEBUG) {
+                    Log.d(TAG, "$model: http ${response.code} -> ${(answer as? AiAnswer.Failure)?.reason ?: "text"}")
+                }
                 answer
             }
         } catch (e: IOException) {

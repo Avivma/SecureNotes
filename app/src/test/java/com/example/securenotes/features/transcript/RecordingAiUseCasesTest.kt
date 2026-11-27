@@ -2,6 +2,7 @@ package com.example.securenotes.features.transcript
 
 import com.example.securenotes.features.transcript.domain.AiAnswer
 import com.example.securenotes.features.transcript.domain.AiFailure
+import com.example.securenotes.features.transcript.domain.AiTaskKind
 import com.example.securenotes.features.transcript.domain.RecordingAi
 import com.example.securenotes.features.transcript.domain.RecordingTextRepository
 import com.example.securenotes.features.transcript.domain.RecordingTexts
@@ -43,6 +44,14 @@ class RecordingAiUseCasesTest {
     }
 
     @Test
+    fun emptyAnswer_meansNoSpeech() = runBlocking {
+        ai.answer = AiAnswer.Text(" ")
+
+        assertEquals(AiFailure.NO_SPEECH, TranscribeRecordingUseCase(ai, texts)(7, sound))
+        assertTrue(texts.transcripts.isEmpty())
+    }
+
+    @Test
     fun failure_isPassedOn_andNothingIsSaved() = runBlocking {
         ai.answer = AiAnswer.Failure(AiFailure.LIMIT_REACHED)
 
@@ -77,7 +86,7 @@ class RecordingAiUseCasesTest {
         val sentRequests = mutableListOf<String>()
         val sentAudio = mutableListOf<File?>()
 
-        override suspend fun ask(request: String, audio: File?): AiAnswer {
+        override suspend fun ask(job: AiTaskKind, request: String, audio: File?): AiAnswer {
             sentRequests += request
             sentAudio += audio
             return answer
