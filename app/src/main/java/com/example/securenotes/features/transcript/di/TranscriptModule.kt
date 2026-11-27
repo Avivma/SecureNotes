@@ -1,7 +1,7 @@
 package com.example.securenotes.features.transcript.di
 
+import com.example.securenotes.features.transcript.data.BuiltInAiKeyStore
 import com.example.securenotes.features.transcript.data.GeminiRecordingAi
-import com.example.securenotes.features.transcript.data.KeystoreAiKeyStore
 import com.example.securenotes.features.transcript.data.RoomRecordingTextRepository
 import com.example.securenotes.features.transcript.domain.AiKeyStore
 import com.example.securenotes.features.transcript.domain.RecordingAi
@@ -18,7 +18,7 @@ abstract class TranscriptModule {
     abstract fun bindRecordingAi(ai: GeminiRecordingAi): RecordingAi
 
     @Binds
-    abstract fun bindAiKeyStore(store: KeystoreAiKeyStore): AiKeyStore
+    abstract fun bindAiKeyStore(store: BuiltInAiKeyStore): AiKeyStore
 
     @Binds
     abstract fun bindRecordingTextRepository(repository: RoomRecordingTextRepository): RecordingTextRepository

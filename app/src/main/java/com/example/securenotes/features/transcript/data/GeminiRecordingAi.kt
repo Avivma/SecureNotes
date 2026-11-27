@@ -26,8 +26,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Google's Gemini, reached with the user's own API key. The recording is sent
- * to Google as it is; nothing else about the note goes with it.
+ * Google's Gemini, reached with the key from [AiKeyStore]. The recording is
+ * sent to Google as it is; nothing else about the note goes with it.
  */
 @Singleton
 class GeminiRecordingAi @Inject constructor(

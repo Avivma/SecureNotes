@@ -10,7 +10,7 @@ sealed class AiAnswer {
 }
 
 enum class AiFailure(val message: String) {
-    NO_KEY("Add your Gemini API key first"),
+    NO_KEY("This build has no Gemini API key"),
     BAD_KEY("The Gemini API key was not accepted"),
     LIMIT_REACHED("The free limit is used up for now. Try again later"),
     NO_INTERNET("No internet connection"),
@@ -35,12 +35,10 @@ interface RecordingAi {
     suspend fun ask(job: AiTaskKind, request: String, audio: File?): AiAnswer
 }
 
-/** The user's own key for the AI service. It is kept on this phone only. */
+/** Where the key for the AI service comes from. */
 interface AiKeyStore {
+    /** `null` when there is no key. */
     fun key(): String?
-
-    /** `null` or blank removes the key. */
-    fun setKey(key: String?)
 }
 
 /** What the AI wrote about one recording. */

@@ -49,7 +49,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.securenotes.features.recordings.domain.Recording
-import com.example.securenotes.features.recordings.ui.components.AiKeyDialog
 import com.example.securenotes.features.recordings.ui.components.DeleteRecordingDialog
 import com.example.securenotes.features.recordings.ui.components.RecordingActions
 import com.example.securenotes.features.recordings.ui.components.RecordButton
@@ -83,13 +82,9 @@ fun NoteRecordingsScreen(
     LaunchedEffect(noteId) {
         viewModel.action(RecordingsIntention.ShowNote(noteId))
     }
-    var isAiKeyDialogOpen by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         viewModel.event.collect { event ->
-            when (event) {
-                is RecordingsEvent.ShowMessage -> ToastHandler.toast(context, event.message)
-                RecordingsEvent.AskForAiKey -> isAiKeyDialogOpen = true
-            }
+            if (event is RecordingsEvent.ShowMessage) ToastHandler.toast(context, event.message)
         }
     }
     val actionsOf: (Recording) -> RecordingActions = { recording ->
@@ -98,16 +93,6 @@ fun NoteRecordingsScreen(
             onDelete = { recordingToDelete = recording },
             onSummarize = { viewModel.action(RecordingsIntention.Summarize(recording)) },
             onTranscribe = { viewModel.action(RecordingsIntention.Transcribe(recording)) },
-            onAiKey = { isAiKeyDialogOpen = true },
-        )
-    }
-    if (isAiKeyDialogOpen) {
-        AiKeyDialog(
-            onSave = {
-                isAiKeyDialogOpen = false
-                viewModel.action(RecordingsIntention.SaveAiKey(it))
-            },
-            onDismiss = { isAiKeyDialogOpen = false },
         )
     }
     // The app left the screen (or the phone was locked): the microphone and the speaker are let go.

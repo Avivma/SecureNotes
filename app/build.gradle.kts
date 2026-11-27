@@ -17,6 +17,13 @@ android {
         versionCode = 1
         versionName = "1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // The Gemini key the app is built with. It is read from a file that git ignores;
+        // without the file the app builds and its AI actions say that there is no key.
+        val geminiKeyFile = rootProject.file("gemini-api-key.txt")
+        val geminiKey = if (geminiKeyFile.exists()) geminiKeyFile.readText().trim() else ""
+        require(geminiKey.none { it == '"' || it == '\\' || it.isWhitespace() }) { "gemini-api-key.txt must hold the key only" }
+        buildConfigField("String", "GEMINI_API_KEY", "\"$geminiKey\"")
     }
 
     buildTypes {

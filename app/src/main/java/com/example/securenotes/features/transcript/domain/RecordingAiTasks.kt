@@ -26,7 +26,6 @@ enum class AiTaskKind { TRANSCRIBE, SUMMARIZE }
 class RecordingAiTasks @Inject constructor(
     private val transcribe: TranscribeRecordingUseCase,
     private val summarize: SummarizeRecordingUseCase,
-    private val keyStore: AiKeyStore,
     @IODispatcher ioDispatcher: CoroutineDispatcher,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
@@ -38,8 +37,6 @@ class RecordingAiTasks @Inject constructor(
 
     private val _failures = MutableSharedFlow<AiFailure>(extraBufferCapacity = 4)
     val failures: SharedFlow<AiFailure> = _failures.asSharedFlow()
-
-    val hasKey: Boolean get() = !keyStore.key().isNullOrBlank()
 
     /** Does nothing if that recording is already being worked on. */
     fun start(recordingId: Int, audio: File, kind: AiTaskKind) {

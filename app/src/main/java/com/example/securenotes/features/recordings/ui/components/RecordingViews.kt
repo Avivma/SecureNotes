@@ -19,14 +19,12 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -39,10 +37,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -52,7 +48,6 @@ import com.example.securenotes.features.recordings.domain.Recording
 import com.example.securenotes.features.transcript.domain.AiTaskKind
 import com.example.securenotes.features.transcript.domain.RecordingTexts
 import com.example.securenotes.shared.ui.components.AppDropdownMenu
-import com.example.securenotes.shared.ui.components.AppMenuDivider
 import com.example.securenotes.shared.ui.components.AppMenuItem
 import com.example.securenotes.shared.ui.theme.Nocturne
 import java.time.Instant
@@ -66,7 +61,6 @@ class RecordingActions(
     val onDelete: () -> Unit,
     val onSummarize: () -> Unit,
     val onTranscribe: () -> Unit,
-    val onAiKey: () -> Unit,
 )
 
 /**
@@ -169,8 +163,6 @@ fun RecordingRow(
                             actions.onTranscribe()
                         },
                     )
-                    AppMenuDivider()
-                    AppMenuItem("API key", rememberVectorPainter(Icons.Default.Lock), close, onClick = actions.onAiKey)
                 }
             }
             RowButton(onClick = actions.onDelete) {
@@ -214,7 +206,7 @@ fun RecordingRow(
 }
 
 /** For previews. */
-val noRecordingActions = RecordingActions({}, {}, {}, {}, {})
+val noRecordingActions = RecordingActions({}, {}, {}, {})
 
 private val ROW_HEIGHT = 48.dp
 
@@ -222,43 +214,6 @@ private val ROW_HEIGHT = 48.dp
 @Composable
 private fun RowButton(onClick: () -> Unit, icon: @Composable () -> Unit) {
     IconButton(onClick = onClick, modifier = Modifier.size(width = 44.dp, height = ROW_HEIGHT)) { icon() }
-}
-
-/** Asks for the user's own Gemini API key; an empty field removes the saved one. */
-@Composable
-fun AiKeyDialog(onSave: (String) -> Unit, onDismiss: () -> Unit) {
-    var key by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = Nocturne.surfaceContainerHigh,
-        title = { Text("Gemini API key", color = Nocturne.onSurface) },
-        text = {
-            Column {
-                Text(
-                    "Summaries and transcripts are made by Google's Gemini. A recording you ask about is sent " +
-                        "to Google. Create a free key at aistudio.google.com and paste it here; it stays on " +
-                        "this phone. Saving an empty field removes the key.",
-                    color = Nocturne.onSurfaceVariant,
-                    fontSize = 14.sp,
-                )
-                Spacer(Modifier.height(12.dp))
-                OutlinedTextField(
-                    value = key,
-                    onValueChange = { key = it },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    placeholder = { Text("Paste the key", color = Nocturne.outline) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onSave(key.trim()) }) { Text("Save", color = Nocturne.primary) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel", color = Nocturne.onSurfaceVariant) }
-        },
-    )
 }
 
 /** The wide button that starts a recording, and stops it while it runs (showing its length so far). */

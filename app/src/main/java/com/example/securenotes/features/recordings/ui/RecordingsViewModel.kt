@@ -12,7 +12,6 @@ import com.example.securenotes.features.recordings.domain.ObserveRecordingsByNot
 import com.example.securenotes.features.recordings.domain.ObserveRecordingsUseCase
 import com.example.securenotes.features.recordings.domain.Recording
 import com.example.securenotes.features.recordings.domain.RecordingRepository
-import com.example.securenotes.features.transcript.domain.AiKeyStore
 import com.example.securenotes.features.transcript.domain.AiTaskKind
 import com.example.securenotes.features.transcript.domain.RecordingAiTasks
 import com.example.securenotes.features.transcript.domain.RecordingTextRepository
@@ -90,16 +89,12 @@ sealed class RecordingsIntention {
     data class Transcribe(val recording: Recording) : RecordingsIntention()
     /** Writes one very short sentence about the recording. */
     data class Summarize(val recording: Recording) : RecordingsIntention()
-    /** The user's key for the AI service; blank removes it. */
-    data class SaveAiKey(val key: String) : RecordingsIntention()
     /** The screen is no longer visible: a running recording is saved, playback stops. */
     object StopEverything : RecordingsIntention()
 }
 
 sealed class RecordingsEvent {
     data class ShowMessage(val message: String) : RecordingsEvent()
-    /** AI work was asked for and there is no key yet. */
-    object AskForAiKey : RecordingsEvent()
 }
 
 /**
@@ -119,7 +114,6 @@ class RecordingsViewModel @Inject constructor(
     private val player: VoicePlayer,
     private val aiTasks: RecordingAiTasks,
     private val recordingTexts: RecordingTextRepository,
-    private val aiKeyStore: AiKeyStore,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(RecordingsUiState())
@@ -160,7 +154,6 @@ class RecordingsViewModel @Inject constructor(
             is RecordingsIntention.Delete -> delete(intention.recording)
             is RecordingsIntention.Transcribe -> startAi(intention.recording, AiTaskKind.TRANSCRIBE)
             is RecordingsIntention.Summarize -> startAi(intention.recording, AiTaskKind.SUMMARIZE)
-            is RecordingsIntention.SaveAiKey -> saveAiKey(intention.key)
             RecordingsIntention.StopEverything -> {
                 stopRecording()
                 stopPlaying()
@@ -278,20 +271,7 @@ class RecordingsViewModel @Inject constructor(
         }
     }
 
-    private fun startAi(recording: Recording, kind: AiTaskKind) {
-        if (!aiTasks.hasKey) {
-            _event.tryEmit(RecordingsEvent.AskForAiKey)
-            return
-        }
-        aiTasks.start(recording.id, recording.file, kind)
-    }
-
-    private fun saveAiKey(key: String) {
-        viewModelScope.launch(ioDispatcher) {
-            aiKeyStore.setKey(key)
-            _event.emit(RecordingsEvent.ShowMessage(if (key.isBlank()) "The key was removed" else "The key was saved"))
-        }
-    }
+    private fun startAi(recording: Recording, kind: AiTaskKind) = aiTasks.start(recording.id, recording.file, kind)
 
     private fun delete(recording: Recording) {
         if (_state.value.playingId == recording.id) stopPlaying()
