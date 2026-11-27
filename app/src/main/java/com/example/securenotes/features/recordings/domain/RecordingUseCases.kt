@@ -1,5 +1,6 @@
 package com.example.securenotes.features.recordings.domain
 
+import com.example.securenotes.shared.domain.model.NoteModel
 import com.example.securenotes.shared.domain.repository.NoteRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -28,6 +29,22 @@ class ObserveRecordingsByNoteUseCase @Inject constructor(
                 .groupBy { it.noteId }
                 .mapNotNull { (noteId, ofNote) -> noteTitles[noteId]?.let { NoteRecordings(noteId, it, ofNote) } }
                 .sortedByDescending { group -> group.recordings.maxOf { it.createdAt } }
+    }
+}
+
+/**
+ * The note that takes a recording made from the Recordings tab when the user
+ * picked no note for it: the note titled [TITLE], made when there is none.
+ */
+class DefaultRecordingsNoteUseCase @Inject constructor(private val noteRepository: NoteRepository) {
+    suspend operator fun invoke(now: Long = System.currentTimeMillis()): Int =
+        noteRepository.getNotes().firstOrNull { it.title == TITLE }?.id
+            ?: noteRepository.insertNote(
+                NoteModel(title = TITLE, content = "", updatedAt = now, creationTime = now),
+            ).toInt()
+
+    companion object {
+        const val TITLE = "Default"
     }
 }
 

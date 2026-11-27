@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.securenotes.core.di.IODispatcher
 import com.example.securenotes.features.recordings.audio.VoicePlayer
 import com.example.securenotes.features.recordings.audio.VoiceRecorder
+import com.example.securenotes.features.recordings.domain.DefaultRecordingsNoteUseCase
 import com.example.securenotes.features.recordings.domain.DeleteRecordingUseCase
 import com.example.securenotes.features.recordings.domain.NoteRecordings
 import com.example.securenotes.features.recordings.domain.ObserveRecordingsByNoteUseCase
@@ -48,7 +49,15 @@ data class RecordingsUiState(
     /** Id of the recording that is playing, or `null`. */
     val playingId: Int? = null,
     val playPositionMs: Long = 0L,
+    /** The running recording was started from the Recordings tab, where the note is picked while it runs. */
+    val isQuickRecording: Boolean = false,
+    /** The note the quick recording will belong to; `null` is the "Default" note. */
+    val quickRecordingNoteId: Int? = null,
+    /** Every note, for picking where a quick recording belongs. */
+    val noteChoices: List<NoteChoice> = emptyList(),
 )
+
+data class NoteChoice(val id: Int, val title: String)
 
 sealed class RecordingsIntention {
     /** The note the screen shows; [Consts.NO_ID] for a note that was not saved yet. */
@@ -57,6 +66,10 @@ sealed class RecordingsIntention {
     object ShowAllNotes : RecordingsIntention()
     /** Needs the microphone permission to be granted already. */
     data class StartRecording(val noteId: Int) : RecordingsIntention()
+    /** Starts a recording whose note is picked while it runs. Needs the microphone permission too. */
+    object StartQuickRecording : RecordingsIntention()
+    /** Where the running quick recording will belong; `null` is the "Default" note. */
+    data class ChooseQuickRecordingNote(val noteId: Int?) : RecordingsIntention()
     /** Stops and saves the running recording. */
     object StopRecording : RecordingsIntention()
     /** Stops the running recording and throws it away. */
@@ -83,6 +96,7 @@ class RecordingsViewModel @Inject constructor(
     private val observeRecordingsByNote: ObserveRecordingsByNoteUseCase,
     private val noteRepository: NoteRepository,
     private val deleteRecording: DeleteRecordingUseCase,
+    private val defaultRecordingsNote: DefaultRecordingsNoteUseCase,
     private val repository: RecordingRepository,
     private val recorder: VoiceRecorder,
     private val player: VoicePlayer,
@@ -99,7 +113,9 @@ class RecordingsViewModel @Inject constructor(
 
     /** The file and note of the running recording. */
     private var recordingFile: File? = null
-    private var recordingNoteId = Consts.NO_ID
+
+    /** `null` for a quick recording: its note is known only when it is stopped. */
+    private var recordingNoteId: Int? = null
     private var ticker: Job? = null
 
     /** Not cancelled with the screen: a recording that was made is always saved. */
@@ -114,6 +130,9 @@ class RecordingsViewModel @Inject constructor(
             is RecordingsIntention.ShowNote -> noteId.value = intention.noteId
             RecordingsIntention.ShowAllNotes -> observeAllNotes()
             is RecordingsIntention.StartRecording -> startRecording(intention.noteId)
+            RecordingsIntention.StartQuickRecording -> startRecording(noteId = null)
+            is RecordingsIntention.ChooseQuickRecordingNote ->
+                _state.update { it.copy(quickRecordingNoteId = intention.noteId) }
             RecordingsIntention.StopRecording -> stopRecording()
             RecordingsIntention.DiscardRecording -> discardRecording()
             is RecordingsIntention.TogglePlay -> togglePlay(intention.recording)
@@ -147,9 +166,15 @@ class RecordingsViewModel @Inject constructor(
                 _state.update { it.copy(notesWithRecordings = groups, isLoading = false) }
             }
         }
+        viewModelScope.launch {
+            noteRepository.getNotesStream().collect { notes ->
+                _state.update { state -> state.copy(noteChoices = notes.map { NoteChoice(it.id, it.title) }) }
+            }
+        }
     }
 
-    private fun startRecording(noteId: Int) {
+    /** @param noteId the note the recording belongs to, or `null` for a quick recording. */
+    private fun startRecording(noteId: Int?) {
         if (recorder.isRecording || noteId == Consts.NO_ID) return
         stopPlaying()
         val file = repository.newFile()
@@ -160,23 +185,30 @@ class RecordingsViewModel @Inject constructor(
         }
         recordingFile = file
         recordingNoteId = noteId
-        _state.update { it.copy(isRecording = true, recordingElapsedMs = 0L) }
+        _state.update {
+            it.copy(
+                isRecording = true,
+                recordingElapsedMs = 0L,
+                isQuickRecording = noteId == null,
+                quickRecordingNoteId = null,
+            )
+        }
         tick { _state.update { it.copy(recordingElapsedMs = recorder.elapsedMs) } }
     }
 
     private fun stopRecording() {
         val file = recordingFile ?: return
-        val noteId = recordingNoteId
+        val noteId = recordingNoteId ?: _state.value.quickRecordingNoteId
         recordingFile = null
         ticker?.cancel()
         val durationMs = recorder.stop()
-        _state.update { it.copy(isRecording = false, recordingElapsedMs = 0L) }
+        _state.update { it.copy(isRecording = false, recordingElapsedMs = 0L, isQuickRecording = false) }
         saveScope.launch {
             if (durationMs == null) {
                 repository.discard(file)
                 _event.emit(RecordingsEvent.ShowMessage("The recording was too short"))
             } else {
-                repository.add(noteId, file, durationMs)
+                repository.add(noteId ?: defaultRecordingsNote(), file, durationMs)
             }
         }
     }
@@ -186,7 +218,7 @@ class RecordingsViewModel @Inject constructor(
         recordingFile = null
         ticker?.cancel()
         recorder.stop()
-        _state.update { it.copy(isRecording = false, recordingElapsedMs = 0L) }
+        _state.update { it.copy(isRecording = false, recordingElapsedMs = 0L, isQuickRecording = false) }
         saveScope.launch { repository.discard(file) }
         _event.tryEmit(RecordingsEvent.ShowMessage("Recording discarded"))
     }
