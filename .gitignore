@@ -1,0 +1,7 @@
+# Claude Code's settings for this computer only
+.claude/settings.local.json
+
+# Left behind by tools
+node_modules/
+__pycache__/
+.DS_Store
