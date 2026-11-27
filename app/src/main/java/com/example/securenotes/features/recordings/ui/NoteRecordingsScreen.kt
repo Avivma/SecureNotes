@@ -49,9 +49,12 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.securenotes.features.recordings.domain.Recording
+import com.example.securenotes.features.recordings.ui.components.AiKeyDialog
 import com.example.securenotes.features.recordings.ui.components.DeleteRecordingDialog
+import com.example.securenotes.features.recordings.ui.components.RecordingActions
 import com.example.securenotes.features.recordings.ui.components.RecordButton
 import com.example.securenotes.features.recordings.ui.components.RecordingRow
+import com.example.securenotes.features.recordings.ui.components.noRecordingActions
 import com.example.securenotes.navigation.Navigation
 import com.example.securenotes.shared.ui.locals.LocalNavigationViewModel
 import com.example.securenotes.shared.ui.messagehandler.ToastHandler
@@ -80,10 +83,32 @@ fun NoteRecordingsScreen(
     LaunchedEffect(noteId) {
         viewModel.action(RecordingsIntention.ShowNote(noteId))
     }
+    var isAiKeyDialogOpen by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         viewModel.event.collect { event ->
-            if (event is RecordingsEvent.ShowMessage) ToastHandler.toast(context, event.message)
+            when (event) {
+                is RecordingsEvent.ShowMessage -> ToastHandler.toast(context, event.message)
+                RecordingsEvent.AskForAiKey -> isAiKeyDialogOpen = true
+            }
         }
+    }
+    val actionsOf: (Recording) -> RecordingActions = { recording ->
+        RecordingActions(
+            onTogglePlay = { viewModel.action(RecordingsIntention.TogglePlay(recording)) },
+            onDelete = { recordingToDelete = recording },
+            onSummarize = { viewModel.action(RecordingsIntention.Summarize(recording)) },
+            onTranscribe = { viewModel.action(RecordingsIntention.Transcribe(recording)) },
+            onAiKey = { isAiKeyDialogOpen = true },
+        )
+    }
+    if (isAiKeyDialogOpen) {
+        AiKeyDialog(
+            onSave = {
+                isAiKeyDialogOpen = false
+                viewModel.action(RecordingsIntention.SaveAiKey(it))
+            },
+            onDismiss = { isAiKeyDialogOpen = false },
+        )
     }
     // The app left the screen (or the phone was locked): the microphone and the speaker are let go.
     DisposableEffect(lifecycleOwner) {
@@ -133,8 +158,7 @@ fun NoteRecordingsScreen(
             if (state.isRecording) viewModel.action(RecordingsIntention.StopRecording) else startOrAskForMicrophone()
         },
         onCancelRecording = { viewModel.action(RecordingsIntention.DiscardRecording) },
-        onTogglePlay = { viewModel.action(RecordingsIntention.TogglePlay(it)) },
-        onDelete = { recordingToDelete = it },
+        actionsOf = actionsOf,
     )
 
     recordingToDelete?.let { recording ->
@@ -154,8 +178,7 @@ private fun NoteRecordingsContent(
     onBack: () -> Unit,
     onRecordClick: () -> Unit,
     onCancelRecording: () -> Unit,
-    onTogglePlay: (Recording) -> Unit,
-    onDelete: (Recording) -> Unit,
+    actionsOf: (Recording) -> RecordingActions,
 ) {
     Column(
         modifier = Modifier
@@ -203,8 +226,9 @@ private fun NoteRecordingsContent(
                         recording = recording,
                         isPlaying = state.playingId == recording.id,
                         playPositionMs = state.playPositionMs,
-                        onTogglePlay = { onTogglePlay(recording) },
-                        onDelete = { onDelete(recording) },
+                        actions = actionsOf(recording),
+                        texts = state.texts[recording.id],
+                        aiTask = state.aiTasks[recording.id],
                     )
                 }
             }
@@ -245,6 +269,6 @@ private fun NoteRecordingsPreview() {
             playingId = 2,
             playPositionMs = 30_000,
         ),
-        onBack = {}, onRecordClick = {}, onCancelRecording = {}, onTogglePlay = {}, onDelete = {},
+        onBack = {}, onRecordClick = {}, onCancelRecording = {}, actionsOf = { noRecordingActions },
     )
 }

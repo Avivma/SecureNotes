@@ -6,12 +6,13 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import java.util.UUID
 
-@Database(entities = [NoteEntity::class, DeletedNoteEntity::class, RecordingEntity::class, ReminderEntity::class], version = 8, exportSchema = false)
+@Database(entities = [NoteEntity::class, DeletedNoteEntity::class, RecordingEntity::class, ReminderEntity::class, TranscriptEntity::class, RecordingSummaryEntity::class], version = 10, exportSchema = false)
 abstract class NoteDatabase : RoomDatabase() {
     abstract fun noteDao(): NoteDao
     abstract fun backupDao(): BackupDao
     abstract fun recordingDao(): RecordingDao
     abstract fun reminderDao(): ReminderDao
+    abstract fun transcriptDao(): TranscriptDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -134,8 +135,33 @@ abstract class NoteDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * The text of a transcribed recording. The same table as the branch that
+         * gets transcripts through Chrome made in its version 9, so a phone that
+         * ran either branch can run the other.
+         */
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    "CREATE TABLE IF NOT EXISTS transcripts (recordingId INTEGER NOT NULL PRIMARY KEY, " +
+                        "text TEXT NOT NULL, createdAt INTEGER NOT NULL)"
+                )
+            }
+        }
+
+        /** One very short sentence about a recording. */
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    "CREATE TABLE IF NOT EXISTS recording_summaries (recordingId INTEGER NOT NULL PRIMARY KEY, " +
+                        "text TEXT NOT NULL, createdAt INTEGER NOT NULL)"
+                )
+            }
+        }
+
         val ALL_MIGRATIONS = arrayOf(
             MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8,
+            MIGRATION_8_9, MIGRATION_9_10,
         )
     }
 }

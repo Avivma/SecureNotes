@@ -8,6 +8,7 @@ import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -84,6 +85,14 @@ class MigrationTest {
         assertEquals("r-1", waiting.recording.uuid)
         assertEquals("uuid-1", waiting.noteUuid)
         assertEquals("old title", waiting.noteTitle)
+        // Versions 9 and 10: a recording can get a transcript and a summary, and they go when it goes.
+        upgraded.transcriptDao().save(TranscriptEntity(waiting.recording.id, "the text"))
+        upgraded.transcriptDao().saveSummary(RecordingSummaryEntity(waiting.recording.id, "short"))
+        assertEquals("the text", upgraded.transcriptDao().get(waiting.recording.id)?.text)
+        assertEquals("short", upgraded.transcriptDao().observeAllSummaries().first().single().text)
+        upgraded.recordingDao().delete(waiting.recording.id)
+        assertTrue(upgraded.transcriptDao().observeAll().first().isEmpty())
+        assertTrue(upgraded.transcriptDao().observeAllSummaries().first().isEmpty())
 
         val reminder = upgraded.reminderDao().getNotNotified().single()
         assertEquals("old title", reminder.text)

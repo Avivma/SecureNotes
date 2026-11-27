@@ -12,6 +12,11 @@ import com.example.securenotes.features.recordings.domain.ObserveRecordingsByNot
 import com.example.securenotes.features.recordings.domain.ObserveRecordingsUseCase
 import com.example.securenotes.features.recordings.domain.Recording
 import com.example.securenotes.features.recordings.domain.RecordingRepository
+import com.example.securenotes.features.transcript.domain.AiKeyStore
+import com.example.securenotes.features.transcript.domain.AiTaskKind
+import com.example.securenotes.features.transcript.domain.RecordingAiTasks
+import com.example.securenotes.features.transcript.domain.RecordingTextRepository
+import com.example.securenotes.features.transcript.domain.RecordingTexts
 import com.example.securenotes.shared.domain.repository.NoteRepository
 import com.example.securenotes.shared.utils.Consts
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -55,6 +60,10 @@ data class RecordingsUiState(
     val quickRecordingNoteId: Int? = null,
     /** Every note, for picking where a quick recording belongs. */
     val noteChoices: List<NoteChoice> = emptyList(),
+    /** What the AI wrote about each recording, by recording id. */
+    val texts: Map<Int, RecordingTexts> = emptyMap(),
+    /** The AI work running right now, by recording id. */
+    val aiTasks: Map<Int, AiTaskKind> = emptyMap(),
 )
 
 data class NoteChoice(val id: Int, val title: String)
@@ -77,12 +86,20 @@ sealed class RecordingsIntention {
     /** Plays the recording, or stops it if it is the one playing. */
     data class TogglePlay(val recording: Recording) : RecordingsIntention()
     data class Delete(val recording: Recording) : RecordingsIntention()
+    /** Turns the recording into text, word for word. */
+    data class Transcribe(val recording: Recording) : RecordingsIntention()
+    /** Writes one very short sentence about the recording. */
+    data class Summarize(val recording: Recording) : RecordingsIntention()
+    /** The user's key for the AI service; blank removes it. */
+    data class SaveAiKey(val key: String) : RecordingsIntention()
     /** The screen is no longer visible: a running recording is saved, playback stops. */
     object StopEverything : RecordingsIntention()
 }
 
 sealed class RecordingsEvent {
     data class ShowMessage(val message: String) : RecordingsEvent()
+    /** AI work was asked for and there is no key yet. */
+    object AskForAiKey : RecordingsEvent()
 }
 
 /**
@@ -100,6 +117,9 @@ class RecordingsViewModel @Inject constructor(
     private val repository: RecordingRepository,
     private val recorder: VoiceRecorder,
     private val player: VoicePlayer,
+    private val aiTasks: RecordingAiTasks,
+    private val recordingTexts: RecordingTextRepository,
+    private val aiKeyStore: AiKeyStore,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(RecordingsUiState())
@@ -123,6 +143,7 @@ class RecordingsViewModel @Inject constructor(
 
     init {
         observeShownNote()
+        observeAi()
     }
 
     fun action(intention: RecordingsIntention) {
@@ -137,6 +158,9 @@ class RecordingsViewModel @Inject constructor(
             RecordingsIntention.DiscardRecording -> discardRecording()
             is RecordingsIntention.TogglePlay -> togglePlay(intention.recording)
             is RecordingsIntention.Delete -> delete(intention.recording)
+            is RecordingsIntention.Transcribe -> startAi(intention.recording, AiTaskKind.TRANSCRIBE)
+            is RecordingsIntention.Summarize -> startAi(intention.recording, AiTaskKind.SUMMARIZE)
+            is RecordingsIntention.SaveAiKey -> saveAiKey(intention.key)
             RecordingsIntention.StopEverything -> {
                 stopRecording()
                 stopPlaying()
@@ -240,6 +264,33 @@ class RecordingsViewModel @Inject constructor(
         ticker?.cancel()
         player.stop()
         _state.update { it.copy(playingId = null, playPositionMs = 0L) }
+    }
+
+    private fun observeAi() {
+        viewModelScope.launch {
+            recordingTexts.observeAll().collect { texts -> _state.update { it.copy(texts = texts) } }
+        }
+        viewModelScope.launch {
+            aiTasks.running.collect { running -> _state.update { it.copy(aiTasks = running) } }
+        }
+        viewModelScope.launch {
+            aiTasks.failures.collect { _event.emit(RecordingsEvent.ShowMessage(it.message)) }
+        }
+    }
+
+    private fun startAi(recording: Recording, kind: AiTaskKind) {
+        if (!aiTasks.hasKey) {
+            _event.tryEmit(RecordingsEvent.AskForAiKey)
+            return
+        }
+        aiTasks.start(recording.id, recording.file, kind)
+    }
+
+    private fun saveAiKey(key: String) {
+        viewModelScope.launch(ioDispatcher) {
+            aiKeyStore.setKey(key)
+            _event.emit(RecordingsEvent.ShowMessage(if (key.isBlank()) "The key was removed" else "The key was saved"))
+        }
     }
 
     private fun delete(recording: Recording) {

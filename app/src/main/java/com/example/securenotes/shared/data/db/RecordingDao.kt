@@ -30,6 +30,8 @@ interface RecordingDao {
     suspend fun delete(id: Int): Int {
         val recording = get(id) ?: return 0
         insertDeleted(listOf(DeletedNoteEntity(recording.uuid)))
+        deleteTranscript(id)
+        deleteSummary(id)
         return deleteRow(id)
     }
 
@@ -37,11 +39,25 @@ interface RecordingDao {
     @Transaction
     suspend fun deleteForNote(noteId: Int): Int {
         insertDeleted(getForNote(noteId).map { DeletedNoteEntity(it.uuid) })
+        deleteTranscriptsOfNote(noteId)
+        deleteSummariesOfNote(noteId)
         return deleteRowsForNote(noteId)
     }
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertDeleted(deleted: List<DeletedNoteEntity>)
+
+    @Query("DELETE FROM transcripts WHERE recordingId = :recordingId")
+    suspend fun deleteTranscript(recordingId: Int)
+
+    @Query("DELETE FROM transcripts WHERE recordingId IN (SELECT id FROM recordings WHERE noteId = :noteId)")
+    suspend fun deleteTranscriptsOfNote(noteId: Int)
+
+    @Query("DELETE FROM recording_summaries WHERE recordingId = :recordingId")
+    suspend fun deleteSummary(recordingId: Int)
+
+    @Query("DELETE FROM recording_summaries WHERE recordingId IN (SELECT id FROM recordings WHERE noteId = :noteId)")
+    suspend fun deleteSummariesOfNote(noteId: Int)
 
     @Query("DELETE FROM recordings WHERE id = :id")
     suspend fun deleteRow(id: Int): Int

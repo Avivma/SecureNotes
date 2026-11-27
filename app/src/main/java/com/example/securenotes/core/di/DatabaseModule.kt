@@ -11,6 +11,7 @@ import com.example.securenotes.shared.data.db.NoteDatabase
 import com.example.securenotes.shared.data.db.NoteEntity
 import com.example.securenotes.shared.data.db.RecordingDao
 import com.example.securenotes.shared.data.db.ReminderDao
+import com.example.securenotes.shared.data.db.TranscriptDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -62,6 +63,11 @@ object DatabaseModule {
     @Provides
     fun provideReminderDao(noteDatabase: NoteDatabase): ReminderDao {
         return noteDatabase.reminderDao()
+    }
+
+    @Provides
+    fun provideTranscriptDao(noteDatabase: NoteDatabase): TranscriptDao {
+        return noteDatabase.transcriptDao()
     }
 
     @Provides

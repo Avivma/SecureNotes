@@ -46,10 +46,13 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.securenotes.features.recordings.domain.NoteRecordings
 import com.example.securenotes.features.recordings.domain.Recording
+import com.example.securenotes.features.recordings.ui.components.AiKeyDialog
 import com.example.securenotes.features.recordings.ui.components.DeleteRecordingDialog
+import com.example.securenotes.features.recordings.ui.components.RecordingActions
 import com.example.securenotes.features.recordings.ui.components.QuickRecordingDialog
 import com.example.securenotes.features.recordings.ui.components.RecordButton
 import com.example.securenotes.features.recordings.ui.components.RecordingRow
+import com.example.securenotes.features.recordings.ui.components.noRecordingActions
 import com.example.securenotes.navigation.Navigation
 import com.example.securenotes.shared.ui.components.CircularLoader
 import com.example.securenotes.shared.ui.locals.LocalNavigationViewModel
@@ -77,10 +80,32 @@ fun AllRecordingsScreen(
     LaunchedEffect(Unit) {
         viewModel.action(RecordingsIntention.ShowAllNotes)
     }
+    var isAiKeyDialogOpen by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         viewModel.event.collect { event ->
-            if (event is RecordingsEvent.ShowMessage) ToastHandler.toast(context, event.message)
+            when (event) {
+                is RecordingsEvent.ShowMessage -> ToastHandler.toast(context, event.message)
+                RecordingsEvent.AskForAiKey -> isAiKeyDialogOpen = true
+            }
         }
+    }
+    val actionsOf: (Recording) -> RecordingActions = { recording ->
+        RecordingActions(
+            onTogglePlay = { viewModel.action(RecordingsIntention.TogglePlay(recording)) },
+            onDelete = { recordingToDelete = recording },
+            onSummarize = { viewModel.action(RecordingsIntention.Summarize(recording)) },
+            onTranscribe = { viewModel.action(RecordingsIntention.Transcribe(recording)) },
+            onAiKey = { isAiKeyDialogOpen = true },
+        )
+    }
+    if (isAiKeyDialogOpen) {
+        AiKeyDialog(
+            onSave = {
+                isAiKeyDialogOpen = false
+                viewModel.action(RecordingsIntention.SaveAiKey(it))
+            },
+            onDismiss = { isAiKeyDialogOpen = false },
+        )
     }
     // Playback stops when the app leaves the screen, and when the tab is swiped away.
     DisposableEffect(lifecycleOwner) {
@@ -110,8 +135,7 @@ fun AllRecordingsScreen(
                 AllRecordingsList(
                     state = state,
                     onOpenNote = { navigationViewModel.navigateTo(Navigation.ToModifyNote(it)) },
-                    onTogglePlay = { viewModel.action(RecordingsIntention.TogglePlay(it)) },
-                    onDelete = { recordingToDelete = it },
+                    actionsOf = actionsOf,
                 )
             }
             RecordButton(
@@ -158,8 +182,7 @@ fun AllRecordingsScreen(
 private fun AllRecordingsList(
     state: RecordingsUiState,
     onOpenNote: (noteId: Int) -> Unit,
-    onTogglePlay: (Recording) -> Unit,
-    onDelete: (Recording) -> Unit,
+    actionsOf: (Recording) -> RecordingActions,
 ) {
     if (state.notesWithRecordings.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -179,11 +202,9 @@ private fun AllRecordingsList(
         items(state.notesWithRecordings, key = { it.noteId }) { note ->
             NoteRecordingsCard(
                 note = note,
-                playingId = state.playingId,
-                playPositionMs = state.playPositionMs,
+                state = state,
                 onOpenNote = { onOpenNote(note.noteId) },
-                onTogglePlay = onTogglePlay,
-                onDelete = onDelete,
+                actionsOf = actionsOf,
             )
         }
     }
@@ -192,11 +213,9 @@ private fun AllRecordingsList(
 @Composable
 private fun NoteRecordingsCard(
     note: NoteRecordings,
-    playingId: Int?,
-    playPositionMs: Long,
+    state: RecordingsUiState,
     onOpenNote: () -> Unit,
-    onTogglePlay: (Recording) -> Unit,
-    onDelete: (Recording) -> Unit,
+    actionsOf: (Recording) -> RecordingActions,
 ) {
     Column(
         modifier = Modifier
@@ -222,10 +241,11 @@ private fun NoteRecordingsCard(
             if (index > 0) Spacer(Modifier.height(8.dp))
             RecordingRow(
                 recording = recording,
-                isPlaying = playingId == recording.id,
-                playPositionMs = playPositionMs,
-                onTogglePlay = { onTogglePlay(recording) },
-                onDelete = { onDelete(recording) },
+                isPlaying = state.playingId == recording.id,
+                playPositionMs = state.playPositionMs,
+                actions = actionsOf(recording),
+                texts = state.texts[recording.id],
+                aiTask = state.aiTasks[recording.id],
                 background = Nocturne.surfaceContainerHigh,
                 // A tap on a recording, outside its buttons, does nothing (it must not open the note).
                 modifier = Modifier.pointerInput(Unit) { detectTapGestures { } },
@@ -253,6 +273,6 @@ private fun AllRecordingsPreview() {
             playingId = 2,
             playPositionMs = 30_000,
         ),
-        onOpenNote = {}, onTogglePlay = {}, onDelete = {},
+        onOpenNote = {}, actionsOf = { noRecordingActions },
     )
 }
