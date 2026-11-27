@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
@@ -96,7 +97,14 @@ fun RecordingRow(
 
 /** The wide button that starts a recording, and stops it while it runs (showing its length so far). */
 @Composable
-fun RecordButton(isRecording: Boolean, elapsedMs: Long, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun RecordButton(
+    isRecording: Boolean,
+    elapsedMs: Long,
+    onClick: () -> Unit,
+    /** The X shown while recording: stop and throw the recording away. */
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val recordingRed = Color(0xFFE5484D)
     Row(
         modifier = modifier
@@ -121,7 +129,7 @@ fun RecordButton(isRecording: Boolean, elapsedMs: Long, onClick: () -> Unit, mod
             )
         }
         Spacer(Modifier.width(14.dp))
-        Column {
+        Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = if (isRecording) "Stop recording" else "Record",
                 color = Nocturne.onSurface,
@@ -130,6 +138,11 @@ fun RecordButton(isRecording: Boolean, elapsedMs: Long, onClick: () -> Unit, mod
             )
             if (isRecording) {
                 Text(elapsedMs.asClock(), color = recordingRed, fontSize = 14.sp)
+            }
+        }
+        if (isRecording) {
+            IconButton(onClick = onCancel) {
+                Icon(Icons.Default.Close, contentDescription = "Cancel recording", tint = Nocturne.onSurfaceVariant)
             }
         }
     }

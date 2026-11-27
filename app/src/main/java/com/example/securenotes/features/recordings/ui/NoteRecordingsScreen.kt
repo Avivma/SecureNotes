@@ -132,6 +132,7 @@ fun NoteRecordingsScreen(
         onRecordClick = {
             if (state.isRecording) viewModel.action(RecordingsIntention.StopRecording) else startOrAskForMicrophone()
         },
+        onCancelRecording = { viewModel.action(RecordingsIntention.DiscardRecording) },
         onTogglePlay = { viewModel.action(RecordingsIntention.TogglePlay(it)) },
         onDelete = { recordingToDelete = it },
     )
@@ -152,6 +153,7 @@ private fun NoteRecordingsContent(
     state: RecordingsUiState,
     onBack: () -> Unit,
     onRecordClick: () -> Unit,
+    onCancelRecording: () -> Unit,
     onTogglePlay: (Recording) -> Unit,
     onDelete: (Recording) -> Unit,
 ) {
@@ -209,7 +211,12 @@ private fun NoteRecordingsContent(
         }
 
         Column(modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
-            RecordButton(isRecording = state.isRecording, elapsedMs = state.recordingElapsedMs, onClick = onRecordClick)
+            RecordButton(
+                isRecording = state.isRecording,
+                elapsedMs = state.recordingElapsedMs,
+                onClick = onRecordClick,
+                onCancel = onCancelRecording,
+            )
         }
     }
 }
@@ -238,6 +245,6 @@ private fun NoteRecordingsPreview() {
             playingId = 2,
             playPositionMs = 30_000,
         ),
-        onBack = {}, onRecordClick = {}, onTogglePlay = {}, onDelete = {},
+        onBack = {}, onRecordClick = {}, onCancelRecording = {}, onTogglePlay = {}, onDelete = {},
     )
 }
