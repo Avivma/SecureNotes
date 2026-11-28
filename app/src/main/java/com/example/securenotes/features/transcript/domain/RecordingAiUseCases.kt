@@ -25,9 +25,9 @@ class TranscribeRecordingUseCase @Inject constructor(
 }
 
 /**
- * Writes one very short sentence about a recording and keeps it. When the
- * recording was already transcribed, the sentence is made from that text and
- * the sound is not sent again.
+ * Writes a summary of 1 to 5 words about a recording (it is shown on one line)
+ * and keeps it. When the recording was already transcribed, the summary is
+ * made from that text and the sound is not sent again.
  */
 class SummarizeRecordingUseCase @Inject constructor(
     private val ai: RecordingAi,
@@ -44,18 +44,30 @@ class SummarizeRecordingUseCase @Inject constructor(
         return when (val result = answer.orNoSpeech()) {
             is AiAnswer.Failure -> result.reason
             is AiAnswer.Text -> {
-                texts.saveSummary(recordingId, result.text)
+                texts.saveSummary(recordingId, result.text.asShortSummary())
                 null
             }
         }
     }
 
     companion object {
-        const val REQUEST_FOR_SOUND = "Summarize this recording in one very short sentence, in the language that " +
-            "is spoken. Output only that sentence. If nobody speaks in it, output only: $NO_SPEECH"
-        const val REQUEST_FOR_TEXT = "Summarize this transcript in one very short sentence, in its own language. " +
-            "Output only that sentence.\n\n"
+        const val MAX_SUMMARY_WORDS = 5
+        private const val SHAPE = "as a title of 1 to $MAX_SUMMARY_WORDS words, never more than $MAX_SUMMARY_WORDS"
+        const val REQUEST_FOR_SOUND = "Summarize this recording $SHAPE, in the language that is spoken. " +
+            "Output only those words, on one line, with no period at the end. " +
+            "If nobody speaks in it, output only: $NO_SPEECH"
+        const val REQUEST_FOR_TEXT = "Summarize this transcript $SHAPE, in its own language. " +
+            "Output only those words, on one line, with no period at the end.\n\n"
     }
+}
+
+/** One line of at most [SummarizeRecordingUseCase.MAX_SUMMARY_WORDS] words, whatever the service answered. */
+internal fun String.asShortSummary(): String {
+    val words = trim().split(Regex("\\s+"))
+    val max = SummarizeRecordingUseCase.MAX_SUMMARY_WORDS
+    if (words.size <= max) return words.joinToString(" ")
+    // A cut answer must not end in the middle of its punctuation.
+    return words.take(max).joinToString(" ").trimEnd('.', ',', ';', ':', '!', '?', '-', '\u2013', '\u2014', '\u060C')
 }
 
 /** What the service is asked to answer for a recording without speech. */

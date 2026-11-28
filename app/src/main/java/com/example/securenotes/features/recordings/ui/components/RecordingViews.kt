@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -36,11 +37,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.securenotes.R
@@ -65,8 +70,10 @@ class RecordingActions(
 
 /**
  * One recording, kept low: play or stop, when it was made and how long it is,
- * the AI menu (summary, transcribe), delete. A summary is shown under it. Once
- * the recording was transcribed, an arrow opens and closes the transcript.
+ * the AI menu (summary, transcribe), delete. A summary is one line under it.
+ * Once the recording was transcribed, an arrow opens and closes the row; open,
+ * it shows "Summary" and "Full Message" (the transcript) with a line between.
+ * While the AI works on the recording, a spinner turns in place of the AI button.
  */
 @Composable
 fun RecordingRow(
@@ -143,12 +150,15 @@ fun RecordingRow(
                 }
             }
             Box {
-                RowButton(onClick = { isAiMenuOpen = true }) {
-                    Icon(
-                        painterResource(R.drawable.ic_ai),
-                        contentDescription = "AI",
-                        tint = if (aiTask != null) Nocturne.tertiary else Nocturne.primary,
-                    )
+                if (aiTask != null) {
+                    // The AI is working on this recording: its button turns into a spinner.
+                    Box(Modifier.size(width = 44.dp, height = ROW_HEIGHT), contentAlignment = Alignment.Center) {
+                        WorkingSpinner(18.dp)
+                    }
+                } else {
+                    RowButton(onClick = { isAiMenuOpen = true }) {
+                        Icon(painterResource(R.drawable.ic_ai), contentDescription = "AI", tint = Nocturne.primary)
+                    }
                 }
                 AppDropdownMenu(isOpen = isAiMenuOpen, onDismiss = { isAiMenuOpen = false }) {
                     val close = { isAiMenuOpen = false }
@@ -174,36 +184,104 @@ fun RecordingRow(
             AiTaskKind.SUMMARIZE -> "Summarizing…"
             null -> null
         }
-        (working ?: texts?.summary)?.let { line ->
-            Text(
-                text = line,
-                color = if (working != null) Nocturne.outline else Nocturne.onSurfaceVariant,
-                fontSize = 13.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                // Hebrew text starts from the right, English from the left.
-                style = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 14.dp, end = 14.dp, bottom = 8.dp),
-            )
-        }
-        if (transcript != null && isTranscriptOpen) {
-            SelectionContainer {
-                Text(
-                    text = transcript,
-                    color = Nocturne.onSurface,
-                    fontSize = 14.sp,
-                    lineHeight = 21.sp,
-                    style = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
-                )
+        val summary = texts?.summary
+        val isOpen = transcript != null && isTranscriptOpen
+        if (working != null) {
+            Row(
+                modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                WorkingSpinner(12.dp)
+                Spacer(Modifier.width(8.dp))
+                Text(working, color = Nocturne.outline, fontSize = 13.sp, maxLines = 1)
             }
+        }
+        if (isOpen) {
+            // Open: "Summary" and its line, a divider, "Full Message" and the whole transcript.
+            Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp)) {
+                if (summary != null) {
+                    SectionTitle("Summary")
+                    OneLineText(summary, Nocturne.onSurface, Modifier.padding(top = 2.dp))
+                    Box(
+                        Modifier
+                            .padding(vertical = 10.dp)
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(Nocturne.outlineVariant),
+                    )
+                }
+                SectionTitle("Full Message")
+                SelectionContainer {
+                    Text(
+                        text = transcript.orEmpty(),
+                        color = Nocturne.onSurface,
+                        fontSize = 14.sp,
+                        lineHeight = 21.sp,
+                        // Hebrew text starts from the right, English from the left.
+                        style = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 2.dp),
+                    )
+                }
+            }
+        } else if (summary != null && working == null) {
+            OneLineText(
+                summary,
+                Nocturne.onSurfaceVariant,
+                Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp),
+            )
         }
     }
 }
+
+@Composable
+private fun WorkingSpinner(size: Dp) {
+    CircularProgressIndicator(
+        modifier = Modifier
+            .size(size)
+            .semantics { contentDescription = "Working" },
+        color = Nocturne.tertiary,
+        strokeWidth = 2.dp,
+    )
+}
+
+@Composable
+private fun SectionTitle(title: String) {
+    Text(title, color = Nocturne.primary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp)
+}
+
+/**
+ * Text that stays on one line and is never cut with "…": when it is too wide,
+ * its letters get smaller until it fits (down to a size that can still be read).
+ */
+@Composable
+private fun OneLineText(text: String, color: Color, modifier: Modifier = Modifier) {
+    var fontSize by remember(text) { mutableStateOf(13.sp) }
+    var isFitted by remember(text) { mutableStateOf(false) }
+    Text(
+        text = text,
+        color = color,
+        fontSize = fontSize,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Clip,
+        style = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
+        onTextLayout = { layout ->
+            if (layout.hasVisualOverflow && fontSize.value > MIN_ONE_LINE_SP) {
+                fontSize = (fontSize.value - 1f).sp
+            } else {
+                isFitted = true
+            }
+        },
+        // Not drawn while it is still being fitted, so it does not flicker.
+        modifier = modifier
+            .fillMaxWidth()
+            .drawWithContent { if (isFitted) drawContent() },
+    )
+}
+
+private const val MIN_ONE_LINE_SP = 9f
 
 /** For previews. */
 val noRecordingActions = RecordingActions({}, {}, {}, {})

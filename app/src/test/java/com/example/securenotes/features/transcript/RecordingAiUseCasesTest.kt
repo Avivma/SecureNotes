@@ -81,6 +81,25 @@ class RecordingAiUseCasesTest {
         assertTrue(ai.sentRequests.single().endsWith("long talk about the roof"))
     }
 
+    @Test
+    fun summary_longerThanFiveWords_isCutToFiveWords_onOneLine() = runBlocking {
+        ai.answer = AiAnswer.Text("Fixing the roof,\nbefore winter, with Dan and Noa.")
+
+        assertNull(SummarizeRecordingUseCase(ai, texts)(7, sound))
+
+        assertEquals("Fixing the roof, before winter", texts.summaries[7])
+    }
+
+    @Test
+    fun summary_isAskedFor_asOneToFiveWords() = runBlocking {
+        ai.answer = AiAnswer.Text("Roof repair")
+
+        SummarizeRecordingUseCase(ai, texts)(7, sound)
+
+        assertTrue(ai.sentRequests.single().contains("1 to 5 words"))
+        assertEquals("Roof repair", texts.summaries[7])
+    }
+
     private class FakeAi : RecordingAi {
         var answer: AiAnswer = AiAnswer.Text("")
         val sentRequests = mutableListOf<String>()
