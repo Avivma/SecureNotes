@@ -1,5 +1,7 @@
 package com.example.securenotes.features.recordings.domain
 
+import com.example.securenotes.shared.data.richtext.RecordingToken
+import com.example.securenotes.shared.data.richtext.RichContentJson
 import com.example.securenotes.shared.domain.model.NoteModel
 import com.example.securenotes.shared.domain.repository.NoteRepository
 import kotlinx.coroutines.flow.Flow
@@ -48,8 +50,29 @@ class DefaultRecordingsNoteUseCase @Inject constructor(private val noteRepositor
     }
 }
 
-class DeleteRecordingUseCase @Inject constructor(private val repository: RecordingRepository) {
-    suspend operator fun invoke(recordingId: Int) = repository.delete(recordingId)
+/**
+ * Deletes a recording in full: its sound, its texts, and its line in the text
+ * of the note it belongs to, if the note shows it there.
+ */
+class DeleteRecordingUseCase @Inject constructor(
+    private val repository: RecordingRepository,
+    private val noteRepository: NoteRepository,
+) {
+    suspend operator fun invoke(recordingId: Int) {
+        val recording = repository.get(recordingId)
+        repository.delete(recordingId)
+        if (recording != null) removeFromNoteText(recording)
+    }
+
+    private suspend fun removeFromNoteText(recording: Recording) {
+        val note = noteRepository.getNote(recording.noteId) ?: return
+        if (recording.uuid.isEmpty() || !note.richContentJson.contains(recording.uuid)) return
+        val content = RecordingToken.removedFrom(RichContentJson.decodeOrWrapPlain(note.richContentJson), recording.uuid)
+            ?: return
+        noteRepository.updateNote(
+            note.copy(content = RecordingToken.toPlain(content.text), richContentJson = RichContentJson.encode(content)),
+        )
+    }
 }
 
 /** For a note that is being deleted: its recordings go with it. */
@@ -57,7 +80,11 @@ class DeleteNoteRecordingsUseCase @Inject constructor(private val repository: Re
     suspend operator fun invoke(noteId: Int) = repository.deleteAllOf(noteId)
 }
 
-/** For a duplicated note: the copy gets its own copies of the recordings. */
+/**
+ * For a duplicated note: the copy gets its own copies of the recordings.
+ * Returns the uuid of each copy by the uuid of its original.
+ */
 class CopyRecordingsUseCase @Inject constructor(private val repository: RecordingRepository) {
-    suspend operator fun invoke(fromNoteId: Int, toNoteId: Int) = repository.copyAll(fromNoteId, toNoteId)
+    suspend operator fun invoke(fromNoteId: Int, toNoteId: Int): Map<String, String> =
+        repository.copyAll(fromNoteId, toNoteId)
 }

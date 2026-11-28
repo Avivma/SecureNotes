@@ -1,7 +1,11 @@
 package com.example.securenotes.features.modifynote.ui.screen
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.widget.EditText
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -39,6 +43,7 @@ import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +54,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.MutableLiveData
@@ -69,13 +75,18 @@ import com.example.securenotes.features.modifynote.ui.editor.model.EditorSnapsho
 import com.example.securenotes.features.modifynote.ui.editor.model.FormatAction
 import com.example.securenotes.features.modifynote.ui.editor.model.FormattingActiveState
 import com.example.securenotes.features.modifynote.ui.editor.model.InlineStyle
+import com.example.securenotes.features.modifynote.ui.editor.recording.InlineRecording
 import com.example.securenotes.features.modifynote.ui.state.ModifyNoteEvent
 import com.example.securenotes.features.modifynote.ui.state.ModifyNoteIntention
 import com.example.securenotes.features.modifynote.ui.state.ModifyNoteUiState
 import com.example.securenotes.features.modifynote.ui.utils.ModifyNoteViewsManager.ViewData
 import com.example.securenotes.features.modifynote.ui.utils.ModifyNoteViewsManager.ViewFocus
+import com.example.securenotes.features.recordings.domain.Recording
+import com.example.securenotes.features.recordings.ui.KeepScreenOn
+import com.example.securenotes.features.recordings.ui.RecordingsEvent
 import com.example.securenotes.features.recordings.ui.RecordingsIntention
 import com.example.securenotes.features.recordings.ui.RecordingsViewModel
+import com.example.securenotes.features.recordings.ui.components.DeleteRecordingDialog
 import com.example.securenotes.navigation.Navigation
 import com.example.securenotes.shared.search.SearchHelper
 import com.example.securenotes.shared.ui.components.AppDropdownMenu
@@ -106,6 +117,10 @@ data class ModifyNoteActions(
     val onRecordings: () -> Unit,
     /** Opens the note's recordings and starts a new one right away. */
     val onRecord: () -> Unit,
+    /** Records without leaving the note; the recording is then shown inside the text. */
+    val onRecordIntoText: () -> Unit,
+    val onStopRecording: () -> Unit,
+    val onCancelRecording: () -> Unit,
     val onTitleChanged: (String) -> Unit,
     val onTitleFocused: () -> Unit,
     val onContentFocused: () -> Unit,
@@ -143,6 +158,49 @@ fun ModifyNoteScreen(
     var contentFocused by remember { mutableStateOf(false) }
     var isRichPanelOpen by remember { mutableStateOf(false) }
 
+    // ── Recordings shown inside the text ──
+    // A removal of recordings from the text that waits for the user's yes.
+    var recordingRemoval by remember { mutableStateOf<RecordingRemoval?>(null) }
+    val inlineRecordings = remember(
+        recordingsState.recordings,
+        recordingsState.texts,
+        recordingsState.playingId,
+        recordingsState.playPositionMs,
+    ) {
+        recordingsState.recordings.associate { recording ->
+            val isPlaying = recordingsState.playingId == recording.id
+            recording.uuid to InlineRecording(
+                createdAt = recording.createdAt,
+                durationMs = recording.durationMs,
+                summary = recordingsState.texts[recording.id]?.summary,
+                isPlaying = isPlaying,
+                playPositionMs = if (isPlaying) recordingsState.playPositionMs else 0L,
+            )
+        }
+    }
+    // The handlers below are made once, with the editor; they read what is current through these.
+    val currentRecordings by rememberUpdatedState(recordingsState.recordings)
+    val currentInlineRecordings by rememberUpdatedState(inlineRecordings)
+    LaunchedEffect(inlineRecordings, formattingController) {
+        formattingController?.showRecordings(inlineRecordings)
+    }
+    // A recording that was deleted (here, or in the recordings screen while this
+    // screen was not shown) leaves the text too.
+    LaunchedEffect(recordingsState.deletedRecordingUuids, formattingController) {
+        val deleted = recordingsState.deletedRecordingUuids
+        if (deleted.isNotEmpty()) formattingController?.removeRecordings(deleted)
+    }
+    LaunchedEffect(Unit) {
+        recordingsViewModel.event.collect { event ->
+            when (event) {
+                is RecordingsEvent.ShowMessage -> ToastHandler.toast(context, event.message)
+                is RecordingsEvent.PlaceInText ->
+                    formattingController?.perform(FormatAction.InsertRecording(event.recordingUuid))
+            }
+        }
+    }
+    KeepScreenOn(enabled = recordingsState.isRecording)
+
     LaunchedEffect(noteId) {
         viewModel.action(ModifyNoteIntention.Init(noteId, searchText))
     }
@@ -155,6 +213,8 @@ fun ModifyNoteScreen(
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) {
+                // The microphone and the speaker are let go; a running recording is kept.
+                recordingsViewModel.action(RecordingsIntention.StopEverything)
                 viewModel.action(ModifyNoteIntention.MinimizedPressed)
             }
         }
@@ -220,6 +280,9 @@ fun ModifyNoteScreen(
     }
 
     fun openRecordings(startRecording: Boolean) {
+        // One recording at a time: the one running for the text is finished first.
+        if (recordingsState.isRecording) return
+        recordingsViewModel.action(RecordingsIntention.StopEverything)
         // A new note is saved first, so there is a note for the recordings to belong to.
         scope.launch {
             val savedId = viewModel.ensureNoteSaved()
@@ -232,8 +295,29 @@ fun ModifyNoteScreen(
         }
     }
 
+    fun startRecordingIntoText() {
+        // A new note is saved first, so there is a note for the recording to belong to.
+        scope.launch {
+            val savedId = viewModel.ensureNoteSaved()
+            if (savedId != Consts.NO_ID) {
+                recordingsViewModel.action(RecordingsIntention.StartRecording(savedId, placeInText = true))
+            }
+        }
+    }
+    val askForMicrophone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startRecordingIntoText() else ToastHandler.toast(context, "Recording needs the microphone permission")
+    }
+    val recordIntoText = {
+        val isGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        if (isGranted) startRecordingIntoText() else askForMicrophone.launch(Manifest.permission.RECORD_AUDIO)
+    }
+
     BackHandler {
-        if (isSearchVisible) {
+        if (recordingsState.isRecording) {
+            // Only Stop keeps a recording; going back throws it away, and stays in the note.
+            recordingsViewModel.action(RecordingsIntention.DiscardRecording)
+        } else if (isSearchVisible) {
             viewModel.action(ModifyNoteIntention.HideSearch)
         } else {
             val imm = context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
@@ -252,7 +336,9 @@ fun ModifyNoteScreen(
         searchMatchText = searchMatchText,
         showSearchNav = showSearchNav,
         initialSearchQuery = activeSearchQuery,
-        showFormattingToolbar = contentFocused,
+        showFormattingToolbar = contentFocused || recordingsState.isRecording,
+        isRecording = recordingsState.isRecording,
+        recordingElapsedMs = recordingsState.recordingElapsedMs,
         formattingActiveState = activeFormattingState,
         isRichPanelOpen = isRichPanelOpen,
         recordingsCount = recordingsState.recordings.size,
@@ -301,6 +387,9 @@ fun ModifyNoteScreen(
             onDelete = { viewModel.action(ModifyNoteIntention.RemoveNote(noteId, displayDialog = true)) },
             onRecordings = { openRecordings(false) },
             onRecord = { openRecordings(true) },
+            onRecordIntoText = recordIntoText,
+            onStopRecording = { recordingsViewModel.action(RecordingsIntention.StopRecording) },
+            onCancelRecording = { recordingsViewModel.action(RecordingsIntention.DiscardRecording) },
             onTitleChanged = { viewModel.action(ModifyNoteIntention.TitleChanged(it)) },
             onTitleFocused = {
                 contentFocused = false
@@ -338,8 +427,21 @@ fun ModifyNoteScreen(
                         onActiveStateChanged = { state ->
                             activeFormattingState = state
                         },
+                        onRecordingRemovalRequested = { uuids, proceed ->
+                            // Only a recording that exists is asked about; a line whose
+                            // recording is gone already just leaves the text.
+                            val recordings = currentRecordings.filter { it.uuid in uuids }
+                            if (recordings.isEmpty()) proceed() else recordingRemoval = RecordingRemoval(recordings, proceed)
+                        },
                     )
                     controller.attach()
+                    controller.showRecordings(currentInlineRecordings)
+                    editText.onRecordingTap = { uuid ->
+                        currentRecordings.firstOrNull { it.uuid == uuid }
+                            ?.let { recordingsViewModel.action(RecordingsIntention.TogglePlay(it)) }
+                    }
+                    // The recordings screen has everything else that can be done with it.
+                    editText.onRecordingLongPress = { openRecordings(false) }
                     formattingController = controller
                     // Apply the initial snapshot if already loaded by the VM.
                     val initial = viewModel.data.content.value
@@ -366,7 +468,22 @@ fun ModifyNoteScreen(
         },
         onDismissDelete = { viewModel.action(ModifyNoteIntention.DismissDeleteDialog) },
     )
+
+    // Taking a recording out of the text deletes it in full, so it is asked first.
+    recordingRemoval?.let { removal ->
+        DeleteRecordingDialog(
+            onConfirm = {
+                recordingRemoval = null
+                removal.proceed()
+                removal.recordings.forEach { recordingsViewModel.action(RecordingsIntention.Delete(it)) }
+            },
+            onDismiss = { recordingRemoval = null },
+        )
+    }
 }
+
+/** Recordings the user is removing from the text, and the edit that removes their lines. */
+private class RecordingRemoval(val recordings: List<Recording>, val proceed: () -> Unit)
 
 @Composable
 private fun DisplayModifyNoteScreen(
@@ -378,6 +495,8 @@ private fun DisplayModifyNoteScreen(
     showSearchNav: Boolean,
     initialSearchQuery: String,
     showFormattingToolbar: Boolean,
+    isRecording: Boolean,
+    recordingElapsedMs: Long,
     formattingActiveState: FormattingActiveState,
     isRichPanelOpen: Boolean,
     recordingsCount: Int,
@@ -547,7 +666,7 @@ private fun DisplayModifyNoteScreen(
         // Formatting UI — shown only while the content editor has focus. It sits
         // inside the imePadding column, so it docks just above the keyboard.
         if (showFormattingToolbar) {
-            if (isRichPanelOpen) {
+            if (isRichPanelOpen && !isRecording) {
                 RichFormattingPanel(
                     activeState = formattingActiveState,
                     onAction = { action ->
@@ -561,6 +680,11 @@ private fun DisplayModifyNoteScreen(
                 isRichPanelOpen = isRichPanelOpen,
                 onAction = onFormatAction,
                 onRichPanelOpenChange = onRichPanelOpenChange,
+                isRecording = isRecording,
+                recordingElapsedMs = recordingElapsedMs,
+                onRecord = actions.onRecordIntoText,
+                onStopRecording = actions.onStopRecording,
+                onCancelRecording = actions.onCancelRecording,
             )
         }
     }
@@ -609,6 +733,7 @@ private val noopActions = ModifyNoteActions(
     onSearchPrev = {}, onCancelSearch = {}, onClearSearch = {},
     onRevealSearch = {}, onDelete = {},
     onRecordings = {}, onRecord = {},
+    onRecordIntoText = {}, onStopRecording = {}, onCancelRecording = {},
     onTitleChanged = {},
     onTitleFocused = {}, onContentFocused = {},
     onTitleEditTextReady = {}, onContentEditTextReady = {},
@@ -627,6 +752,8 @@ private fun DisplayModifyNoteEditorPreview() {
             showSearchNav = false,
             initialSearchQuery = "",
             showFormattingToolbar = true,
+            isRecording = false,
+            recordingElapsedMs = 0L,
             formattingActiveState = FormattingActiveState(inlineStyles = setOf(InlineStyle.BOLD)),
             isRichPanelOpen = true,
             recordingsCount = 2,

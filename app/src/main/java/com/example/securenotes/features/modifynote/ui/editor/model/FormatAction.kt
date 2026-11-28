@@ -23,4 +23,10 @@ sealed interface FormatAction {
 
     /** Removes bold, italic, underline and strikethrough. The text color stays. */
     data object ClearFormatting : FormatAction
+
+    /**
+     * Shows the recording with this uuid inside the text: beneath the line the
+     * caret is on, or on that line if it is empty.
+     */
+    data class InsertRecording(val uuid: String) : FormatAction
 }

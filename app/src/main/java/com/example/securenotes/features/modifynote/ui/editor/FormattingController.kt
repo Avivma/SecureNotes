@@ -14,8 +14,12 @@ import com.example.securenotes.features.modifynote.ui.editor.model.EditorSnapsho
 import com.example.securenotes.features.modifynote.ui.editor.model.FormatAction
 import com.example.securenotes.features.modifynote.ui.editor.model.FormattingActiveState
 import com.example.securenotes.features.modifynote.ui.editor.model.InlineStyle
+import com.example.securenotes.features.modifynote.ui.editor.recording.InlineRecording
+import com.example.securenotes.features.modifynote.ui.editor.recording.RecordingLineEdits
+import com.example.securenotes.features.modifynote.ui.editor.recording.RecordingLines
 import com.example.securenotes.features.modifynote.ui.editor.span.SpanCodec
 import com.example.securenotes.features.modifynote.ui.editor.span.TextChange
+import com.example.securenotes.shared.data.richtext.RecordingToken
 
 /**
  * Connects the content [FormatAwareEditText] to the rest of the screen.
@@ -26,6 +30,9 @@ import com.example.securenotes.features.modifynote.ui.editor.span.TextChange
  * - **Formatting.** [perform] runs a [FormatAction]. Inline actions act on the
  *   selection, or with only a caret, set the style for the next typing ([TypingStyle]).
  * - **Toolbar state.** [onActiveStateChanged] receives what is active at the caret.
+ * - **Recordings in the text.** A recording is a line of its own ([RecordingLines]
+ *   draws it). An edit that would take one out is not made; [onRecordingRemovalRequested]
+ *   is told instead, and makes it by calling `proceed` once the user agreed.
  *
  * The formatting rules themselves live in `format/` and only touch the [Editable];
  * this class owns the [android.widget.EditText] and the order of operations.
@@ -34,8 +41,17 @@ class FormattingController(
     private val editText: FormatAwareEditText,
     private val onSnapshotCaptured: (snapshot: EditorSnapshot, burstStartCursor: Int) -> Unit,
     private val onActiveStateChanged: (FormattingActiveState) -> Unit,
+    private val onRecordingRemovalRequested: (uuids: Set<String>, proceed: () -> Unit) -> Unit =
+        { _, proceed -> proceed() },
 ) {
     private val typingStyle = TypingStyle()
+    private val recordingLines = RecordingLines(editText)
+
+    /** The content before the running edit, kept only when it holds recordings. */
+    private var beforeEdit: EditorSnapshot? = null
+
+    /** Where the caret last stood, to know which way it moves onto a recording line. */
+    private var lastCaret = 0
 
     /** True while this class changes the text itself, so the watcher ignores it. */
     private var isProgrammaticEdit = false
@@ -60,6 +76,7 @@ class FormattingController(
             isUserEditInProgress = true
             if (burstStartCursor == NO_CURSOR) burstStartCursor = editText.selectionStart.coerceAtLeast(0)
             replacedText = s.subSequence(start, start + count).toString()
+            beforeEdit = if (s.indexOf(RecordingToken.OPEN) >= 0) captureSnapshot() else null
             replacedFormats = (s as? Spanned)?.let { InlineFormatter.formatsOf(it, start, start + count) }.orEmpty()
         }
 
@@ -80,7 +97,9 @@ class FormattingController(
 
     private val selectionListener: (Int, Int) -> Unit = { start, end ->
         // Selection moves that are part of an edit are handled by the edit itself.
-        if (!isProgrammaticEdit && !isUserEditInProgress) {
+        // A caret put on a recording line moves on, and reports again from there.
+        if (!isProgrammaticEdit && !isUserEditInProgress && !keepCaretOffRecordingLines()) {
+            lastCaret = start
             if (start != end || start != typingStyle.caret) typingStyle.reset()
             notifyActiveState()
         }
@@ -123,7 +142,7 @@ class FormattingController(
             val text = editText.text ?: return
             SpanCodec.clear(text)
             SpanCodec.apply(text, snapshot.spans)
-            MarkerRenderer.rerender(text)
+            rerender(text)
             editText.setSelection(
                 snapshot.cursorStart.coerceIn(0, text.length),
                 snapshot.cursorEnd.coerceIn(0, text.length),
@@ -139,6 +158,10 @@ class FormattingController(
 
     fun perform(action: FormatAction) {
         val text = editText.text ?: return
+        if (action is FormatAction.InsertRecording) {
+            insertRecording(text, action.uuid)
+            return
+        }
         val selection = currentSelection() ?: return
         val caret = selection.start
 
@@ -169,8 +192,108 @@ class FormattingController(
 
             is FormatAction.ToggleList ->
                 edit(text) { ListFormatter.toggle(text, selection.start, selection.end, action.type) }
+
+            is FormatAction.InsertRecording -> Unit // handled above
         }
         notifyActiveState()
+    }
+
+    // ── Recordings in the text ──────────────────────────────────────────
+
+    /**
+     * The recordings to draw, by uuid. A recording line whose uuid is not among
+     * them says that the recording is not available.
+     */
+    fun showRecordings(recordings: Map<String, InlineRecording>) {
+        val heightsChanged = recordingLines.show(recordings)
+        val text = editText.text ?: return
+        // A line that got or lost its summary changes height: the spans are put again.
+        if (heightsChanged) runProgrammaticEdit(text) {}
+    }
+
+    /** Takes the lines of these recordings out of the text (they were deleted elsewhere). One undo step. */
+    fun removeRecordings(uuids: Set<String>) {
+        val text = editText.text ?: return
+        if (RecordingToken.uuidsIn(text).none { it in uuids }) return
+        edit(text) { RecordingLineEdits.remove(text, uuids) }
+        keepCaretOffRecordingLines()
+        notifyActiveState()
+    }
+
+    /** One undo step. Works without a caret too: the recording then goes to the end. */
+    private fun insertRecording(text: Editable, uuid: String) {
+        val caret = currentSelection()?.start ?: text.length
+        recordingLines.await(uuid)
+        edit(text) {
+            val newCaret = RecordingLineEdits.insert(text, caret, uuid)
+            editText.setSelection(newCaret.coerceIn(0, text.length))
+        }
+        lastCaret = editText.selectionStart.coerceAtLeast(0)
+        notifyActiveState()
+    }
+
+    /**
+     * If the edit that was just made takes recordings out of the text, undoes
+     * it and asks instead. Returns `true` when it did; the edit is then made,
+     * widened to the recordings' whole lines, only when the answer is yes.
+     */
+    private fun askBeforeRemovingRecordings(text: Editable, change: TextChange): Boolean {
+        val before = beforeEdit ?: return false
+        val removal = RecordingLineEdits.removalBy(
+            before = before.text,
+            start = change.insertedStart,
+            removedLength = change.replacedLength - change.keptPrefix - change.keptSuffix,
+            inserted = text.subSequence(change.insertedStart, change.insertedEnd),
+        ) ?: return false
+
+        runProgrammaticEdit(text) {
+            text.replace(change.start, change.start + change.newLength, replacedText)
+            SpanCodec.clear(text)
+            SpanCodec.apply(text, before.spans)
+            editText.setSelection(
+                before.cursorStart.coerceIn(0, text.length),
+                before.cursorEnd.coerceIn(0, text.length),
+            )
+        }
+        val proceed = { remove(removal, expectedText = before.text) }
+        val textAfter = before.text.replaceRange(removal.start, removal.end, removal.replacement)
+        // A recording shown twice in the text is still there after one of its lines went.
+        val gone = removal.uuids - RecordingToken.uuidsIn(textAfter)
+        if (gone.isEmpty()) proceed() else onRecordingRemovalRequested(gone, proceed)
+        return true
+    }
+
+    private fun remove(removal: RecordingLineEdits.Removal, expectedText: String) {
+        val text = editText.text ?: return
+        edit(text) {
+            if (text.toString() == expectedText) {
+                text.replace(removal.start, removal.end, removal.replacement)
+                editText.setSelection((removal.start + removal.replacement.length).coerceIn(0, text.length))
+            } else {
+                // The text changed while the question was open: the lines go, wherever they are now.
+                RecordingLineEdits.remove(text, removal.uuids)
+            }
+            RecordingLineEdits.keepAlone(text)
+        }
+        keepCaretOffRecordingLines()
+        lastCaret = editText.selectionStart.coerceAtLeast(0)
+        notifyActiveState()
+    }
+
+    /** Moves a caret that stands on a recording line past it. Returns `true` if it moved. */
+    private fun keepCaretOffRecordingLines(): Boolean {
+        val text = editText.text ?: return false
+        val caret = editText.selectionStart
+        if (caret < 0 || caret != editText.selectionEnd) return false
+        val target = RecordingLineEdits.caretOffLine(text, caret, cameFrom = lastCaret)
+        if (target == caret) return false
+        editText.setSelection(target)
+        return true
+    }
+
+    private fun rerender(text: Editable) {
+        MarkerRenderer.rerender(text)
+        recordingLines.render(text)
     }
 
     fun queryActiveState(): FormattingActiveState {
@@ -207,6 +330,7 @@ class FormattingController(
     private fun onUserEdit(text: Editable) {
         val change = pendingChange
         pendingChange = null
+        if (change != null && askBeforeRemovingRecordings(text, change)) return
         if (change != null) {
             runProgrammaticEdit(text) {
                 keepFormattingOfUnchangedLetters(text, change)
@@ -219,8 +343,11 @@ class FormattingController(
                     caret?.let(editText::setSelection)
                 }
                 LineDirection.removeFromWrittenLines(text, change.start, change.start + change.newLength)
+                RecordingLineEdits.keepAlone(text)
             }
         }
+        keepCaretOffRecordingLines()
+        lastCaret = editText.selectionStart.coerceAtLeast(0)
         followCaretWithTypingStyle()
         pushSnapshot()
         notifyActiveState()
@@ -264,8 +391,8 @@ class FormattingController(
         isProgrammaticEdit = true
         try {
             change()
-            // List markers may have been added or broken: redraw them.
-            MarkerRenderer.rerender(text)
+            // List markers and recording lines may have been added or broken: redraw them.
+            rerender(text)
         } finally {
             isProgrammaticEdit = false
         }

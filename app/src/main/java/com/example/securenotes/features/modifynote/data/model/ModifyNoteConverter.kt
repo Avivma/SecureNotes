@@ -1,6 +1,7 @@
 package com.example.securenotes.features.modifynote.data.model
 
 import com.example.securenotes.features.modifynote.domain.model.ModifyNoteModel
+import com.example.securenotes.shared.data.richtext.RecordingToken
 import com.example.securenotes.shared.data.richtext.RichContentJson
 import com.example.securenotes.shared.domain.model.NoteModel
 
@@ -16,7 +17,7 @@ object ModifyNoteConverter {
         return NoteModel(
             id = note.id,
             title = note.title,
-            content = note.content.text,
+            content = RecordingToken.toPlain(note.content.text),
             richContentJson = RichContentJson.encode(note.content),
             updatedAt = note.updatedAt,
             creationTime = note.createdAt

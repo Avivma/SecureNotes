@@ -43,6 +43,12 @@ data class RecordingsUiState(
     val isLoading: Boolean = true,
     /** The recordings of the shown note (the note's own screen and the editor's chip). */
     val recordings: List<Recording> = emptyList(),
+    /**
+     * Recordings of the shown note that were deleted while this was alive, by
+     * uuid. The editor takes their lines out of the note's text, also when the
+     * deleting was done in another screen while the editor was not shown.
+     */
+    val deletedRecordingUuids: Set<String> = emptySet(),
     /** Title of the shown note. */
     val noteTitle: String = "",
     /** Every note that has recordings (the Recordings tab). */
@@ -72,8 +78,12 @@ sealed class RecordingsIntention {
     data class ShowNote(val noteId: Int) : RecordingsIntention()
     /** The screen lists the recordings of every note. */
     object ShowAllNotes : RecordingsIntention()
-    /** Needs the microphone permission to be granted already. */
-    data class StartRecording(val noteId: Int) : RecordingsIntention()
+    /**
+     * Needs the microphone permission to be granted already.
+     * @param placeInText the recording is also shown inside the note's text: once
+     * it is saved, [RecordingsEvent.PlaceInText] says so.
+     */
+    data class StartRecording(val noteId: Int, val placeInText: Boolean = false) : RecordingsIntention()
     /** Starts a recording whose note is picked while it runs. Needs the microphone permission too. */
     object StartQuickRecording : RecordingsIntention()
     /** Where the running quick recording will belong; `null` is the "Default" note. */
@@ -95,6 +105,8 @@ sealed class RecordingsIntention {
 
 sealed class RecordingsEvent {
     data class ShowMessage(val message: String) : RecordingsEvent()
+    /** A recording that was asked to be shown inside the note's text was saved. */
+    data class PlaceInText(val recordingUuid: String) : RecordingsEvent()
 }
 
 /**
@@ -130,6 +142,7 @@ class RecordingsViewModel @Inject constructor(
 
     /** `null` for a quick recording: its note is known only when it is stopped. */
     private var recordingNoteId: Int? = null
+    private var placeRecordingInText = false
     private var ticker: Job? = null
 
     /** Not cancelled with the screen: a recording that was made is always saved. */
@@ -144,7 +157,7 @@ class RecordingsViewModel @Inject constructor(
         when (intention) {
             is RecordingsIntention.ShowNote -> noteId.value = intention.noteId
             RecordingsIntention.ShowAllNotes -> observeAllNotes()
-            is RecordingsIntention.StartRecording -> startRecording(intention.noteId)
+            is RecordingsIntention.StartRecording -> startRecording(intention.noteId, intention.placeInText)
             RecordingsIntention.StartQuickRecording -> startRecording(noteId = null)
             is RecordingsIntention.ChooseQuickRecordingNote ->
                 _state.update { it.copy(quickRecordingNoteId = intention.noteId) }
@@ -166,7 +179,17 @@ class RecordingsViewModel @Inject constructor(
         viewModelScope.launch {
             noteId
                 .flatMapLatest { id -> if (id == Consts.NO_ID) flowOf(emptyList()) else observeRecordings(id) }
-                .collect { recordings -> _state.update { it.copy(recordings = recordings, isLoading = false) } }
+                .collect { recordings ->
+                    _state.update { state ->
+                        val stillThere = recordings.mapTo(mutableSetOf()) { it.uuid }
+                        val deleted = state.recordings.map { it.uuid }.filterNot { it in stillThere }
+                        state.copy(
+                            recordings = recordings,
+                            deletedRecordingUuids = state.deletedRecordingUuids + deleted,
+                            isLoading = false,
+                        )
+                    }
+                }
         }
         viewModelScope.launch(ioDispatcher) {
             noteId.collect { id ->
@@ -191,7 +214,7 @@ class RecordingsViewModel @Inject constructor(
     }
 
     /** @param noteId the note the recording belongs to, or `null` for a quick recording. */
-    private fun startRecording(noteId: Int?) {
+    private fun startRecording(noteId: Int?, placeInText: Boolean = false) {
         if (recorder.isRecording || noteId == Consts.NO_ID) return
         stopPlaying()
         val file = repository.newFile()
@@ -202,6 +225,7 @@ class RecordingsViewModel @Inject constructor(
         }
         recordingFile = file
         recordingNoteId = noteId
+        placeRecordingInText = placeInText
         _state.update {
             it.copy(
                 isRecording = true,
@@ -218,6 +242,7 @@ class RecordingsViewModel @Inject constructor(
         val noteId = recordingNoteId ?: _state.value.quickRecordingNoteId
         recordingFile = null
         ticker?.cancel()
+        val placeInText = placeRecordingInText
         val durationMs = recorder.stop()
         _state.update { it.copy(isRecording = false, recordingElapsedMs = 0L, isQuickRecording = false) }
         saveScope.launch {
@@ -225,7 +250,8 @@ class RecordingsViewModel @Inject constructor(
                 repository.discard(file)
                 _event.emit(RecordingsEvent.ShowMessage("The recording was too short"))
             } else {
-                repository.add(noteId ?: defaultRecordingsNote(), file, durationMs)
+                val uuid = repository.add(noteId ?: defaultRecordingsNote(), file, durationMs)
+                if (placeInText) _event.emit(RecordingsEvent.PlaceInText(uuid))
             }
         }
     }

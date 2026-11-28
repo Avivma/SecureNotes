@@ -5,6 +5,7 @@ import android.text.style.BackgroundColorSpan
 import android.widget.EditText
 import androidx.core.content.ContextCompat
 import com.example.securenotes.R
+import com.example.securenotes.shared.data.richtext.RecordingToken
 
 data class TextMatch(val start: Int, val end: Int)
 
@@ -27,7 +28,7 @@ class SearchHelper (
         val contentText = contentEditText.text.toString()
 
         matchPositions = findAllMatches(titleText, query) +
-                findAllMatches(contentText, query, offset = titleText.length + 1)
+                findAllMatches(contentText, query, offset = titleText.length + 1, hidden = hiddenRanges(contentText))
 
         if (matchPositions.isEmpty()) {
             onMatchChanged(getMatchIndexText())
@@ -139,15 +140,23 @@ class SearchHelper (
         val titleText = titleEditText.text.toString()
         val contentText = contentEditText.text.toString()
         highlightMatches(titleEditText, titleText, currentQuery)
-        highlightMatches(contentEditText, contentText, currentQuery, offset = titleText.length + 1)
+        highlightMatches(
+            contentEditText, contentText, currentQuery, offset = titleText.length + 1, hidden = hiddenRanges(contentText),
+        )
     }
 
-    private fun highlightMatches(editText: EditText, text: String, query: String, offset: Int = 0) {
+    private fun highlightMatches(
+        editText: EditText,
+        text: String,
+        query: String,
+        offset: Int = 0,
+        hidden: List<IntRange> = emptyList(),
+    ) {
         val editable = editText.text ?: return
         removeAllHighlights(editText)
 
         val regex = Regex(Regex.escape(query), RegexOption.IGNORE_CASE)
-        regex.findAll(text).forEach { match ->
+        regex.findAll(text).filterNot { it.range.touchesAny(hidden) }.forEach { match ->
             val globalMatch = TextMatch(match.range.first + offset, match.range.last + offset + 1)
             val isCurrent = globalMatch == matchPositions.getOrNull(currentMatchIndex)
 
@@ -171,9 +180,21 @@ class SearchHelper (
             .forEach { editable.removeSpan(it) }
     }
 
-    private fun findAllMatches(text: String, query: String, offset: Int = 0): List<TextMatch> {
+    /** The hidden text that stands for a recording placed in the note; it is not searched. */
+    private fun hiddenRanges(text: String): List<IntRange> =
+        RecordingToken.findAll(text).map { it.start until it.end }
+
+    private fun IntRange.touchesAny(ranges: List<IntRange>): Boolean =
+        ranges.any { first <= it.last && last >= it.first }
+
+    private fun findAllMatches(
+        text: String,
+        query: String,
+        offset: Int = 0,
+        hidden: List<IntRange> = emptyList(),
+    ): List<TextMatch> {
         val regex = Regex(Regex.escape(query), RegexOption.IGNORE_CASE)
-        return regex.findAll(text).map {
+        return regex.findAll(text).filterNot { it.range.touchesAny(hidden) }.map {
             TextMatch(it.range.first + offset, it.range.last + offset + 1)
         }.toList()
     }

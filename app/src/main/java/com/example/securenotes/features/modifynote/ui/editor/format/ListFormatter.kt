@@ -6,6 +6,7 @@ import com.example.securenotes.features.modifynote.ui.editor.marker.MarkerParser
 import com.example.securenotes.features.modifynote.ui.editor.marker.MarkerRegion
 import com.example.securenotes.features.modifynote.ui.editor.model.ListType
 import com.example.securenotes.features.modifynote.ui.editor.span.TextLines
+import com.example.securenotes.shared.data.richtext.RecordingToken
 
 /**
  * Lists are text markers at line start (`- ` and `N. `), so every operation
@@ -27,7 +28,10 @@ internal object ListFormatter {
      * kind where present. Numbering continues from an ordered line just above.
      */
     fun toggle(text: Editable, start: Int, end: Int, type: ListType) {
+        // A recording placed in the text is not a list item.
         val lines = TextLines.paragraphsIn(text, start, end)
+            .filterNot { RecordingToken.isLine(text, it.start, it.contentEnd) }
+        if (lines.isEmpty()) return
         if (lines.all { typeAt(text, it.start) == type }) {
             lines.asReversed().forEach { removeMarker(text, it.start) }
             return

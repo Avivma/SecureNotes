@@ -232,7 +232,7 @@ private fun NoteRecordingsContent(
 
 /** While recording, the screen stays on: a screen that turns off would end the recording. */
 @Composable
-private fun KeepScreenOn(enabled: Boolean) {
+internal fun KeepScreenOn(enabled: Boolean) {
     val view = LocalView.current
     DisposableEffect(view, enabled) {
         view.keepScreenOn = enabled

@@ -15,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -34,6 +35,7 @@ import com.example.securenotes.features.modifynote.ui.editor.model.FormattingAct
 import com.example.securenotes.features.modifynote.ui.editor.model.HeadingLevel
 import com.example.securenotes.features.modifynote.ui.editor.model.InlineStyle
 import com.example.securenotes.features.modifynote.ui.editor.model.ListType
+import com.example.securenotes.features.recordings.ui.components.asClock
 import com.example.securenotes.shared.ui.theme.Nocturne
 
 /**
@@ -41,6 +43,10 @@ import com.example.securenotes.shared.ui.theme.Nocturne
  * list kinds, and an "Aa" button that opens [RichFormattingPanel] for everything
  * else. Options picked in the panel are shown next to "Aa" while they are active,
  * as chips that turn the option off when tapped.
+ *
+ * At its right end is a mic: it records, and the recording is shown inside the
+ * text. While that recording runs the bar turns into the recording bar: the
+ * running clock, Stop (keep it) and X (throw it away).
  */
 @Composable
 fun FormattingToolbarSection(
@@ -49,7 +55,16 @@ fun FormattingToolbarSection(
     onAction: (FormatAction) -> Unit,
     onRichPanelOpenChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    isRecording: Boolean = false,
+    recordingElapsedMs: Long = 0L,
+    onRecord: () -> Unit = {},
+    onStopRecording: () -> Unit = {},
+    onCancelRecording: () -> Unit = {},
 ) {
+    if (isRecording) {
+        RecordingBar(recordingElapsedMs, onStopRecording, onCancelRecording, modifier)
+        return
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -84,6 +99,71 @@ fun FormattingToolbarSection(
             isActive = isRichPanelOpen,
             onClick = { onRichPanelOpenChange(!isRichPanelOpen) },
         )
+        FormatIconButton(
+            iconRes = R.drawable.ic_mic,
+            contentDescription = "Record into the text",
+            isActive = false,
+            onClick = onRecord,
+        )
+    }
+}
+
+/** The bar while a recording for the text runs. Same words and colours as the Record button of the recordings screen. */
+@Composable
+private fun RecordingBar(
+    elapsedMs: Long,
+    onStop: () -> Unit,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val recordingRed = Color(0xFFE5484D)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(Nocturne.surfaceContainer)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .padding(start = 10.dp, end = 10.dp)
+                .size(10.dp)
+                .background(recordingRed, CircleShape),
+        )
+        Text(elapsedMs.asClock(), color = recordingRed, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        Text(
+            "Recording",
+            color = Nocturne.onSurfaceVariant,
+            fontSize = 14.sp,
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 10.dp),
+        )
+        Row(
+            modifier = Modifier
+                .height(40.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(recordingRed)
+                .clickable(onClick = onStop)
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_stop),
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(18.dp),
+            )
+            Text("Stop", color = Color.White, fontSize = 14.sp, modifier = Modifier.padding(start = 6.dp))
+        }
+        IconButton(onClick = onCancel, modifier = Modifier.size(40.dp)) {
+            Icon(
+                painter = painterResource(R.drawable.ic_close_small),
+                contentDescription = "Cancel recording",
+                tint = Nocturne.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+        }
     }
 }
 
@@ -212,5 +292,18 @@ private fun FormattingToolbarPreview() {
         isRichPanelOpen = false,
         onAction = {},
         onRichPanelOpenChange = {},
+    )
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun FormattingToolbarRecordingPreview() {
+    FormattingToolbarSection(
+        activeState = FormattingActiveState(),
+        isRichPanelOpen = false,
+        onAction = {},
+        onRichPanelOpenChange = {},
+        isRecording = true,
+        recordingElapsedMs = 42_000L,
     )
 }

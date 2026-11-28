@@ -12,6 +12,8 @@ data class Recording(
     val durationMs: Long,
     /** Epoch millis. */
     val createdAt: Long,
+    /** Stays the same across backup and restore; it is what a note's text refers to. */
+    val uuid: String = "",
 )
 
 /** The recordings of one note, for the list of all recordings. */
@@ -33,7 +35,10 @@ interface RecordingRepository {
     /** A new, not yet existing file to record into. It becomes a recording with [add], or is dropped with [discard]. */
     fun newFile(): File
 
-    suspend fun add(noteId: Int, file: File, durationMs: Long)
+    /** Returns the new recording's uuid. */
+    suspend fun add(noteId: Int, file: File, durationMs: Long): String
+
+    suspend fun get(recordingId: Int): Recording?
 
     /** Deletes a file from [newFile] that did not become a recording. */
     fun discard(file: File)
@@ -42,6 +47,9 @@ interface RecordingRepository {
 
     suspend fun deleteAllOf(noteId: Int)
 
-    /** Gives [toNoteId] its own copies of the recordings of [fromNoteId]. */
-    suspend fun copyAll(fromNoteId: Int, toNoteId: Int)
+    /**
+     * Gives [toNoteId] its own copies of the recordings of [fromNoteId].
+     * Returns the uuid of each copy by the uuid of its original.
+     */
+    suspend fun copyAll(fromNoteId: Int, toNoteId: Int): Map<String, String>
 }
