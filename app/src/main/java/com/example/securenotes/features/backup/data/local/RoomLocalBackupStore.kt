@@ -3,6 +3,8 @@ package com.example.securenotes.features.backup.data.local
 import com.example.securenotes.core.utils.L
 import com.example.securenotes.features.backup.domain.model.BackupNote
 import com.example.securenotes.features.backup.domain.model.BackupRecording
+import com.example.securenotes.features.backup.domain.model.NO_NOTE_UUID
+import com.example.securenotes.features.recordings.domain.Recording
 import com.example.securenotes.features.backup.domain.model.RemoteRecording
 import com.example.securenotes.features.backup.domain.model.BackupReminder
 import com.example.securenotes.features.backup.domain.model.RestorePlan
@@ -57,7 +59,11 @@ class RoomLocalBackupStore @Inject constructor(
     }
 
     override suspend fun addRestoredRecording(recording: RemoteRecording, downloaded: File): Boolean {
-        val noteId = dao.getAllNotes().firstOrNull { it.uuid == recording.noteUuid }?.id
+        val noteId = if (recording.noteUuid == NO_NOTE_UUID) {
+            Recording.NO_NOTE
+        } else {
+            dao.getAllNotes().firstOrNull { it.uuid == recording.noteUuid }?.id
+        }
         val file = File(downloaded.parentFile, downloaded.name.removeSuffix(DOWNLOAD_SUFFIX))
         if (noteId == null || !downloaded.renameTo(file)) {
             downloaded.delete()

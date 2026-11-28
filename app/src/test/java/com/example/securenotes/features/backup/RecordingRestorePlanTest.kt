@@ -1,5 +1,6 @@
 package com.example.securenotes.features.backup
 
+import com.example.securenotes.features.backup.domain.model.NO_NOTE_UUID
 import com.example.securenotes.features.backup.domain.model.RecordingRestorePlan
 import com.example.securenotes.features.backup.domain.model.RemoteRecording
 import org.junit.Assert.assertEquals
@@ -35,6 +36,19 @@ class RecordingRestorePlanTest {
         )
 
         assertEquals(1, plan.toDownload.size)
+    }
+
+    @Test
+    fun recordingThatBelongsToNoNote_isDownloaded() {
+        val plan = RecordingRestorePlan.of(
+            backup = listOf(recording("free", note = NO_NOTE_UUID), recording("orphan", note = "gone")),
+            onPhone = emptySet(),
+            deletedLocally = emptySet(),
+            noteUuidsOnPhone = emptySet(),
+        )
+
+        assertEquals(listOf("free"), plan.toDownload.map { it.uuid })
+        assertEquals(1, plan.skipped)
     }
 
     @Test

@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -27,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.widget.addTextChangedListener
+import com.example.securenotes.features.modifynote.ui.editor.recording.RecordingOverlayLayout
 import com.example.securenotes.features.modifynote.ui.utils.ModifyNoteViewsManager.ViewData
 
 private val onSurfaceArgb = android.graphics.Color.rgb(0xE2, 0xE0, 0xFC) // Nocturne.onSurface
@@ -68,8 +70,15 @@ fun NoteEditorSection(
     onContentFocused: () -> Unit,
     onTitleEditTextReady: (EditText) -> Unit,
     onContentEditTextReady: (FormatAwareEditText) -> Unit,
+    /** The item of a recording placed in the text, by the recording's uuid. */
+    recordingItem: @Composable (uuid: String) -> Unit = {},
+    /** The line of that recording has to be this tall, in pixels. */
+    onRecordingItemHeight: (uuid: String, heightPx: Int) -> Unit = { _, _ -> },
 ) {
     val titleFromVm by viewData.title.observeAsState("")
+    // The views below are made once; they reach what is current through these.
+    val currentRecordingItem by rememberUpdatedState(recordingItem)
+    val currentOnRecordingItemHeight by rememberUpdatedState(onRecordingItemHeight)
 
     var suppressTitleUpdate by remember { mutableStateOf(false) }
 
@@ -164,7 +173,16 @@ fun NoteEditorSection(
                     isFillViewport = true
                     isVerticalScrollBarEnabled = false
                     setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                    addView(editText)
+                    // The text box, and over it the items of the recordings placed in the text.
+                    addView(
+                        RecordingOverlayLayout(
+                            context = ctx,
+                            editText = editText,
+                            item = { uuid -> currentRecordingItem(uuid) },
+                            onItemHeight = { uuid, heightPx -> currentOnRecordingItemHeight(uuid, heightPx) },
+                        ),
+                        ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
+                    )
                 }
             },
             update = {},

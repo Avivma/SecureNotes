@@ -49,7 +49,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.securenotes.features.recordings.domain.Recording
-import com.example.securenotes.features.recordings.ui.components.DeleteRecordingDialog
 import com.example.securenotes.features.recordings.ui.components.RecordingActions
 import com.example.securenotes.features.recordings.ui.components.RecordButton
 import com.example.securenotes.features.recordings.ui.components.RecordingRow
@@ -77,7 +76,6 @@ fun NoteRecordingsScreen(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val navigationViewModel = LocalNavigationViewModel.current
-    var recordingToDelete by remember { mutableStateOf<Recording?>(null) }
 
     LaunchedEffect(noteId) {
         viewModel.action(RecordingsIntention.ShowNote(noteId))
@@ -90,7 +88,10 @@ fun NoteRecordingsScreen(
     val actionsOf: (Recording) -> RecordingActions = { recording ->
         RecordingActions(
             onTogglePlay = { viewModel.action(RecordingsIntention.TogglePlay(recording)) },
-            onDelete = { recordingToDelete = recording },
+            onStop = { viewModel.action(RecordingsIntention.StopPlaying) },
+            onSeek = { viewModel.action(RecordingsIntention.Seek(recording, it)) },
+            // The item itself asks before it calls this.
+            onDelete = { viewModel.action(RecordingsIntention.Delete(recording)) },
             onSummarize = { viewModel.action(RecordingsIntention.Summarize(recording)) },
             onTranscribe = { viewModel.action(RecordingsIntention.Transcribe(recording)) },
         )
@@ -145,16 +146,6 @@ fun NoteRecordingsScreen(
         onCancelRecording = { viewModel.action(RecordingsIntention.DiscardRecording) },
         actionsOf = actionsOf,
     )
-
-    recordingToDelete?.let { recording ->
-        DeleteRecordingDialog(
-            onConfirm = {
-                recordingToDelete = null
-                viewModel.action(RecordingsIntention.Delete(recording))
-            },
-            onDismiss = { recordingToDelete = null },
-        )
-    }
 }
 
 @Composable
@@ -209,8 +200,7 @@ private fun NoteRecordingsContent(
                 items(state.recordings, key = { it.id }) { recording ->
                     RecordingRow(
                         recording = recording,
-                        isPlaying = state.playingId == recording.id,
-                        playPositionMs = state.playPositionMs,
+                        playback = state.playbackOf(recording),
                         actions = actionsOf(recording),
                         texts = state.texts[recording.id],
                         aiTask = state.aiTasks[recording.id],

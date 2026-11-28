@@ -5,7 +5,6 @@ import androidx.lifecycle.viewModelScope
 import com.example.securenotes.core.di.IODispatcher
 import com.example.securenotes.features.recordings.audio.VoicePlayer
 import com.example.securenotes.features.recordings.audio.VoiceRecorder
-import com.example.securenotes.features.recordings.domain.DefaultRecordingsNoteUseCase
 import com.example.securenotes.features.recordings.domain.DeleteRecordingUseCase
 import com.example.securenotes.features.recordings.domain.NoteRecordings
 import com.example.securenotes.features.recordings.domain.ObserveRecordingsByNoteUseCase
@@ -39,6 +38,9 @@ import kotlinx.coroutines.launch
 import java.io.File
 import javax.inject.Inject
 
+/** How the recording that is loaded in the player stands. */
+data class RecordingPlayback(val isPaused: Boolean, val positionMs: Long)
+
 data class RecordingsUiState(
     val isLoading: Boolean = true,
     /** The recordings of the shown note (the note's own screen and the editor's chip). */
@@ -56,12 +58,13 @@ data class RecordingsUiState(
     val isRecording: Boolean = false,
     /** Length of the running recording so far. */
     val recordingElapsedMs: Long = 0L,
-    /** Id of the recording that is playing, or `null`. */
+    /** Id of the recording that is playing or paused, or `null`. */
     val playingId: Int? = null,
+    val isPlaybackPaused: Boolean = false,
     val playPositionMs: Long = 0L,
     /** The running recording was started from the Recordings tab, where the note is picked while it runs. */
     val isQuickRecording: Boolean = false,
-    /** The note the quick recording will belong to; `null` is the "Default" note. */
+    /** The note the quick recording will belong to; `null` is no note. */
     val quickRecordingNoteId: Int? = null,
     /** Every note, for picking where a quick recording belongs. */
     val noteChoices: List<NoteChoice> = emptyList(),
@@ -69,7 +72,11 @@ data class RecordingsUiState(
     val texts: Map<Int, RecordingTexts> = emptyMap(),
     /** The AI work running right now, by recording id. */
     val aiTasks: Map<Int, AiTaskKind> = emptyMap(),
-)
+) {
+    /** `null` unless [recording] is the one playing or paused. */
+    fun playbackOf(recording: Recording): RecordingPlayback? =
+        if (playingId == recording.id) RecordingPlayback(isPlaybackPaused, playPositionMs) else null
+}
 
 data class NoteChoice(val id: Int, val title: String)
 
@@ -86,14 +93,18 @@ sealed class RecordingsIntention {
     data class StartRecording(val noteId: Int, val placeInText: Boolean = false) : RecordingsIntention()
     /** Starts a recording whose note is picked while it runs. Needs the microphone permission too. */
     object StartQuickRecording : RecordingsIntention()
-    /** Where the running quick recording will belong; `null` is the "Default" note. */
+    /** Where the running quick recording will belong; `null` is no note. */
     data class ChooseQuickRecordingNote(val noteId: Int?) : RecordingsIntention()
     /** Stops and saves the running recording. */
     object StopRecording : RecordingsIntention()
     /** Stops the running recording and throws it away. */
     object DiscardRecording : RecordingsIntention()
-    /** Plays the recording, or stops it if it is the one playing. */
+    /** Plays the recording; pauses it if it is playing; goes on if it is paused. */
     data class TogglePlay(val recording: Recording) : RecordingsIntention()
+    /** Stops the playing and goes back to the start. */
+    object StopPlaying : RecordingsIntention()
+    /** Jumps to a place in the recording. One that is not playing is made ready there, paused. */
+    data class Seek(val recording: Recording, val positionMs: Long) : RecordingsIntention()
     data class Delete(val recording: Recording) : RecordingsIntention()
     /** Turns the recording into text, word for word. */
     data class Transcribe(val recording: Recording) : RecordingsIntention()
@@ -120,7 +131,6 @@ class RecordingsViewModel @Inject constructor(
     private val observeRecordingsByNote: ObserveRecordingsByNoteUseCase,
     private val noteRepository: NoteRepository,
     private val deleteRecording: DeleteRecordingUseCase,
-    private val defaultRecordingsNote: DefaultRecordingsNoteUseCase,
     private val repository: RecordingRepository,
     private val recorder: VoiceRecorder,
     private val player: VoicePlayer,
@@ -164,6 +174,8 @@ class RecordingsViewModel @Inject constructor(
             RecordingsIntention.StopRecording -> stopRecording()
             RecordingsIntention.DiscardRecording -> discardRecording()
             is RecordingsIntention.TogglePlay -> togglePlay(intention.recording)
+            RecordingsIntention.StopPlaying -> stopPlaying()
+            is RecordingsIntention.Seek -> seek(intention.recording, intention.positionMs)
             is RecordingsIntention.Delete -> delete(intention.recording)
             is RecordingsIntention.Transcribe -> startAi(intention.recording, AiTaskKind.TRANSCRIBE)
             is RecordingsIntention.Summarize -> startAi(intention.recording, AiTaskKind.SUMMARIZE)
@@ -250,7 +262,7 @@ class RecordingsViewModel @Inject constructor(
                 repository.discard(file)
                 _event.emit(RecordingsEvent.ShowMessage("The recording was too short"))
             } else {
-                val uuid = repository.add(noteId ?: defaultRecordingsNote(), file, durationMs)
+                val uuid = repository.add(noteId ?: Recording.NO_NOTE, file, durationMs)
                 if (placeInText) _event.emit(RecordingsEvent.PlaceInText(uuid))
             }
         }
@@ -267,22 +279,52 @@ class RecordingsViewModel @Inject constructor(
     }
 
     private fun togglePlay(recording: Recording) {
-        val wasPlayingThis = _state.value.playingId == recording.id
+        val state = _state.value
+        when {
+            state.playingId != recording.id -> load(recording, atMs = 0L, paused = false)
+            state.isPlaybackPaused -> {
+                if (recorder.isRecording) return
+                player.resume()
+                _state.update { it.copy(isPlaybackPaused = false) }
+                followPlaying()
+            }
+            else -> {
+                player.pause()
+                ticker?.cancel()
+                _state.update { it.copy(isPlaybackPaused = true, playPositionMs = player.positionMs) }
+            }
+        }
+    }
+
+    private fun seek(recording: Recording, positionMs: Long) {
+        val to = positionMs.coerceIn(0L, recording.durationMs)
+        if (_state.value.playingId == recording.id) {
+            player.seekTo(to)
+            _state.update { it.copy(playPositionMs = to) }
+        } else {
+            load(recording, atMs = to, paused = true)
+        }
+    }
+
+    /** Puts [recording] in the player, in place of whatever was there. */
+    private fun load(recording: Recording, atMs: Long, paused: Boolean) {
         stopPlaying()
-        if (wasPlayingThis || recorder.isRecording) return
-        if (!player.play(recording.file, onFinished = ::stopPlaying)) {
+        if (recorder.isRecording) return
+        if (!player.play(recording.file, onFinished = ::stopPlaying, startAtMs = atMs, paused = paused)) {
             _event.tryEmit(RecordingsEvent.ShowMessage("This recording cannot be played"))
             return
         }
-        _state.update { it.copy(playingId = recording.id, playPositionMs = 0L) }
-        tick { _state.update { it.copy(playPositionMs = player.positionMs) } }
+        _state.update { it.copy(playingId = recording.id, playPositionMs = atMs, isPlaybackPaused = paused) }
+        if (!paused) followPlaying()
     }
+
+    private fun followPlaying() = tick { _state.update { it.copy(playPositionMs = player.positionMs) } }
 
     private fun stopPlaying() {
         if (_state.value.playingId == null) return
         ticker?.cancel()
         player.stop()
-        _state.update { it.copy(playingId = null, playPositionMs = 0L) }
+        _state.update { it.copy(playingId = null, playPositionMs = 0L, isPlaybackPaused = false) }
     }
 
     private fun observeAi() {

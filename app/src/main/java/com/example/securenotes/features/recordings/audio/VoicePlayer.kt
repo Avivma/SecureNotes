@@ -10,6 +10,7 @@ import javax.inject.Inject
 class VoicePlayer @Inject constructor() {
     private var player: MediaPlayer? = null
 
+    /** True while a recording is loaded, playing or paused. */
     val isPlaying: Boolean get() = player != null
 
     /** Milliseconds played so far of the current recording. */
@@ -20,10 +21,11 @@ class VoicePlayer @Inject constructor() {
     }
 
     /**
-     * Plays [file] from its start, replacing whatever was playing. [onFinished]
+     * Plays [file] from [startAtMs], replacing whatever was playing; with
+     * [paused] it is only made ready there, and [resume] starts it. [onFinished]
      * is called when it reaches the end. Returns `false` if the file cannot be played.
      */
-    fun play(file: File, onFinished: () -> Unit): Boolean {
+    fun play(file: File, onFinished: () -> Unit, startAtMs: Long = 0L, paused: Boolean = false): Boolean {
         stop()
         val newPlayer = MediaPlayer()
         return try {
@@ -40,7 +42,8 @@ class VoicePlayer @Inject constructor() {
                     onFinished()
                 }
                 prepare()
-                start()
+                if (startAtMs > 0L) seekTo(startAtMs.toInt())
+                if (!paused) start()
             }
             player = newPlayer
             true
@@ -50,6 +53,22 @@ class VoicePlayer @Inject constructor() {
         } catch (e: RuntimeException) {
             newPlayer.release()
             false
+        }
+    }
+
+    /** Holds the playing where it is. */
+    fun pause() = ignoringBadState { player?.pause() }
+
+    /** Goes on from where [pause] held it. */
+    fun resume() = ignoringBadState { player?.start() }
+
+    fun seekTo(positionMs: Long) = ignoringBadState { player?.seekTo(positionMs.toInt()) }
+
+    private inline fun ignoringBadState(action: () -> Unit) {
+        try {
+            action()
+        } catch (e: IllegalStateException) {
+            // The player was let go meanwhile; there is nothing to act on.
         }
     }
 

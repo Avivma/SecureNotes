@@ -2,7 +2,13 @@ package com.example.securenotes.features.backup.domain.model
 
 import java.io.File
 
-/** A voice recording on the phone, as the backup sees it. It belongs to the note [noteUuid]. */
+/** What stands for "no note" where a recording says which note it belongs to. */
+const val NO_NOTE_UUID = "no-note"
+
+/**
+ * A voice recording on the phone, as the backup sees it. It belongs to the
+ * note [noteUuid], or to none ([NO_NOTE_UUID]).
+ */
 data class BackupRecording(
     val uuid: String,
     val noteUuid: String,
@@ -32,6 +38,7 @@ data class RemoteRecording(
  * - Deleted on the phone since the last backup → not brought back; the next
  *   backup deletes it from Drive.
  * - Its note is not on the phone → skipped ([skipped]); there is nothing to attach it to.
+ *   (A recording that belongs to no note is not skipped.)
  * - Otherwise → downloaded.
  */
 data class RecordingRestorePlan(
@@ -48,7 +55,8 @@ data class RecordingRestorePlan(
             val wanted = backup
                 .distinctBy { it.uuid }
                 .filter { it.uuid !in onPhone && it.uuid !in deletedLocally }
-            val (withNote, withoutNote) = wanted.partition { it.noteUuid in noteUuidsOnPhone }
+            val (withNote, withoutNote) =
+                wanted.partition { it.noteUuid == NO_NOTE_UUID || it.noteUuid in noteUuidsOnPhone }
             return RecordingRestorePlan(toDownload = withNote, skipped = withoutNote.size)
         }
     }

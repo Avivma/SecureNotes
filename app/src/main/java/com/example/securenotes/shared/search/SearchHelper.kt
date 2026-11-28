@@ -96,7 +96,9 @@ class SearchHelper (
             val matchBottom = layout.getLineBottom(line) + editText.top
 
             // Use parent ScrollView if present, otherwise fall back to EditText internal scroll
-            val scrollView = editText.parent as? android.widget.ScrollView
+            val scrollView = generateSequence(editText.parent) { it.parent }
+                .filterIsInstance<android.widget.ScrollView>()
+                .firstOrNull()
             val scrollY = scrollView?.scrollY ?: editText.scrollY
             val viewHeight = scrollView?.height ?: editText.height
 

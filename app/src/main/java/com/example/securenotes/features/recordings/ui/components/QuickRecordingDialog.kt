@@ -40,7 +40,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.securenotes.R
-import com.example.securenotes.features.recordings.domain.DefaultRecordingsNoteUseCase
 import com.example.securenotes.features.recordings.ui.NoteChoice
 import com.example.securenotes.shared.ui.theme.Nocturne
 
@@ -49,13 +48,13 @@ private val recordingRed = Color(0xFFE5484D)
 /**
  * The window of a recording made from the Recordings tab. It is open exactly
  * while the recording runs: Stop saves it, Cancel (and Back) throws it away,
- * and "Belongs to" picks its note, which is the "Default" note if left alone.
+ * and "Belongs to" picks its note; left alone, it belongs to no note.
  */
 @Composable
 fun QuickRecordingDialog(
     elapsedMs: Long,
     notes: List<NoteChoice>,
-    /** `null` is the "Default" note. */
+    /** `null` is no note. */
     chosenNoteId: Int?,
     onChooseNote: (Int?) -> Unit,
     onStop: () -> Unit,
@@ -86,7 +85,7 @@ fun QuickRecordingDialog(
                 RecordingInProgress(
                     elapsedMs = elapsedMs,
                     noteTitle = notes.firstOrNull { it.id == chosenNoteId }?.title?.ifBlank { "(untitled)" }
-                        ?: DefaultRecordingsNoteUseCase.TITLE,
+                        ?: NO_NOTE_LABEL,
                     onPickNote = { isPickingNote = true },
                     onStop = onStop,
                     onCancel = onCancel,
@@ -160,17 +159,18 @@ private fun RecordingInProgress(
     }
 }
 
+/** How "no note" is called where the user picks, and where such recordings are listed. */
+const val NO_NOTE_LABEL = "Default (no note)"
+
 @Composable
 private fun NotePicker(notes: List<NoteChoice>, chosenNoteId: Int?, onChoose: (Int?) -> Unit) {
     Text("Belongs to", color = Nocturne.onSurface, fontSize = 20.sp, fontWeight = FontWeight.Bold)
     Spacer(Modifier.height(12.dp))
-    // The note titled "Default" is the first line; it is not listed a second time.
-    val others = notes.filter { it.title != DefaultRecordingsNoteUseCase.TITLE }
     LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
         item {
-            NoteLine(DefaultRecordingsNoteUseCase.TITLE, isChosen = chosenNoteId == null, onClick = { onChoose(null) })
+            NoteLine(NO_NOTE_LABEL, isChosen = chosenNoteId == null, onClick = { onChoose(null) })
         }
-        items(others, key = { it.id }) { note ->
+        items(notes, key = { it.id }) { note ->
             NoteLine(
                 title = note.title.ifBlank { "(untitled)" },
                 isChosen = chosenNoteId == note.id,

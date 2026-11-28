@@ -11,6 +11,7 @@ import com.example.securenotes.features.backup.data.dto.BackupReminderCodec
 import com.example.securenotes.features.backup.domain.model.BackupDestination
 import com.example.securenotes.features.backup.domain.model.BackupNote
 import com.example.securenotes.features.backup.domain.model.BackupRecording
+import com.example.securenotes.features.backup.domain.model.NO_NOTE_UUID
 import com.example.securenotes.features.backup.domain.model.BackupReminder
 import com.example.securenotes.features.backup.domain.model.DriveFailure
 import com.example.securenotes.features.backup.domain.model.DriveFailureException
@@ -154,7 +155,8 @@ class DriveRemoteBackupStore @Inject constructor(
     /** For example "Shopping list - 2026-11-26 08.41.m4a". */
     private fun recordingFileName(recording: BackupRecording): String {
         val time = SimpleDateFormat(RECORDING_TIME_PATTERN, Locale.US).format(Date(recording.createdAt))
-        return "${fileNameFor(recording.noteTitle)} - $time$RECORDING_EXTENSION"
+        val owner = if (recording.noteUuid == NO_NOTE_UUID) NO_NOTE_FILE_NAME else fileNameFor(recording.noteTitle)
+        return "$owner - $time$RECORDING_EXTENSION"
     }
 
     private companion object {
@@ -170,6 +172,7 @@ class DriveRemoteBackupStore @Inject constructor(
         val UNSAFE_FILE_CHARS = Regex("""[\\/:*?"<>|\p{Cntrl}]+""")
         const val MAX_FILE_NAME_LENGTH = 80
         const val UNTITLED = "Untitled"
+        const val NO_NOTE_FILE_NAME = "No note"
         const val REMINDER_FILE_PREFIX = "Reminder - "
         const val TAG = "DriveRemoteBackupStore"
     }

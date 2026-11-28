@@ -6,9 +6,11 @@ import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
+import com.example.securenotes.features.backup.domain.model.NO_NOTE_UUID
+import com.example.securenotes.features.recordings.domain.Recording
 import kotlinx.coroutines.flow.Flow
 
-/** A recording together with the uuid and the title of its note. */
+/** A recording together with the uuid and the title of its note; of one without a note, [NO_NOTE_UUID] and an empty title. */
 data class RecordingWithNote(
     @Embedded val recording: RecordingEntity,
     val noteUuid: String,
@@ -37,10 +39,15 @@ interface BackupDao {
     @Query("SELECT uuid FROM recordings")
     suspend fun getRecordingUuids(): List<String>
 
-    /** Recordings not uploaded yet, each with the note it belongs to. One whose note is gone is left out. */
+    /**
+     * Recordings not uploaded yet, each with the note it belongs to, oldest first.
+     * One whose note is gone is left out; one that belongs to no note is not.
+     */
     @Query(
-        "SELECT r.*, n.uuid AS noteUuid, n.title AS noteTitle FROM recordings r " +
-            "INNER JOIN notes n ON n.id = r.noteId WHERE r.needsBackup = 1 ORDER BY r.createdAt ASC, r.id ASC"
+        "SELECT r.*, COALESCE(n.uuid, '$NO_NOTE_UUID') AS noteUuid, COALESCE(n.title, '') AS noteTitle " +
+            "FROM recordings r LEFT JOIN notes n ON n.id = r.noteId " +
+            "WHERE r.needsBackup = 1 AND (n.id IS NOT NULL OR r.noteId = ${Recording.NO_NOTE}) " +
+            "ORDER BY r.createdAt ASC, r.id ASC"
     )
     suspend fun getRecordingsNeedingBackup(): List<RecordingWithNote>
 
@@ -48,7 +55,8 @@ interface BackupDao {
     @Query(
         "SELECT (SELECT COUNT(*) FROM notes WHERE needsBackup = 1) + " +
             "(SELECT COUNT(*) FROM reminders WHERE needsBackup = 1) + " +
-            "(SELECT COUNT(*) FROM recordings r INNER JOIN notes n ON n.id = r.noteId WHERE r.needsBackup = 1) + " +
+            "(SELECT COUNT(*) FROM recordings r LEFT JOIN notes n ON n.id = r.noteId " +
+            "WHERE r.needsBackup = 1 AND (n.id IS NOT NULL OR r.noteId = ${Recording.NO_NOTE})) + " +
             "(SELECT COUNT(*) FROM deleted_notes)"
     )
     fun observePendingChangesCount(): Flow<Int>

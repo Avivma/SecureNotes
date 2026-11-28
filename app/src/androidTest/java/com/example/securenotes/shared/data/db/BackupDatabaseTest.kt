@@ -6,7 +6,9 @@ import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.securenotes.features.backup.data.local.RoomLocalBackupStore
+import com.example.securenotes.features.backup.domain.model.NO_NOTE_UUID
 import com.example.securenotes.features.backup.domain.model.RemoteRecording
+import com.example.securenotes.features.recordings.domain.Recording
 import com.example.securenotes.features.recordings.data.RecordingFiles
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -95,6 +97,27 @@ class BackupDatabaseTest {
             backupDao.getDeletedNotes().map { it.uuid }.toSet(),
         )
         assertTrue(recordingDao.getForNote(noteId).isEmpty())
+    }
+
+    @Test
+    fun recordingThatBelongsToNoNote_isBackedUp_andRestoredWithoutANote() = runBlocking {
+        db = Room.inMemoryDatabaseBuilder(context, NoteDatabase::class.java).build()
+        val store = RoomLocalBackupStore(db.backupDao(), RecordingFiles(context))
+        db.recordingDao().insert(RecordingEntity(noteId = Recording.NO_NOTE, fileName = "free.m4a", durationMs = 1))
+
+        val waiting = db.backupDao().getRecordingsNeedingBackup().single()
+        assertEquals("free.m4a", waiting.recording.fileName)
+        assertEquals(NO_NOTE_UUID, waiting.noteUuid)
+
+        val download = store.newRecordingDownloadFile().apply { writeText("sound") }
+        val added = store.addRestoredRecording(RemoteRecording("rec-free", NO_NOTE_UUID, 1_500, 7, 5), download)
+        val restored = db.recordingDao().getForNote(Recording.NO_NOTE).first { it.uuid == "rec-free" }
+        try {
+            assertTrue(added)
+            assertEquals(1_500L, restored.durationMs)
+        } finally {
+            RecordingFiles(context).fileNamed(restored.fileName).delete()
+        }
     }
 
     @Test

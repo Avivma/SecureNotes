@@ -2,6 +2,7 @@ package com.example.securenotes.features.recordings.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,8 +25,10 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -40,9 +43,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -50,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.securenotes.R
 import com.example.securenotes.features.recordings.domain.Recording
+import com.example.securenotes.features.recordings.ui.RecordingPlayback
 import com.example.securenotes.features.transcript.domain.AiTaskKind
 import com.example.securenotes.features.transcript.domain.RecordingTexts
 import com.example.securenotes.shared.ui.components.AppDropdownMenu
@@ -62,24 +68,37 @@ import java.util.Locale
 
 /** What the user can ask of one recording. */
 class RecordingActions(
+    /** Play; pause while it plays; go on while it is paused. */
     val onTogglePlay: () -> Unit,
+    /** Stop and go back to the start. */
+    val onStop: () -> Unit,
+    /** Jump to this place, in milliseconds. */
+    val onSeek: (Long) -> Unit,
+    /** Called once the user said yes to the question the item asks. */
     val onDelete: () -> Unit,
     val onSummarize: () -> Unit,
     val onTranscribe: () -> Unit,
 )
 
 /**
- * One recording, kept low: play or stop, when it was made and how long it is,
- * the AI menu (summary, transcribe), delete. A summary is one line under it.
- * Once the recording was transcribed, an arrow opens and closes the row; open,
- * it shows "Summary" and "Full Message" (the transcript) with a line between.
- * While the AI works on the recording, a spinner turns in place of the AI button.
+ * One recording, the same wherever it is shown (the Recordings tab, a note's
+ * recordings, inside a note's text):
+ *
+ * - play, which is pause while it plays, and next to it stop once it was started;
+ * - the date and the time it was made;
+ * - the AI menu (summary, transcribe), a spinner while the AI works;
+ * - delete, which asks inside the item before it deletes;
+ * - a bar that shows the place in the recording and can be dragged;
+ * - the summary, on one line, once the user asked for one;
+ * - once the recording was transcribed, a wide button that opens and closes
+ *   "Summary" and "Full Message".
+ *
+ * @param playback how this recording stands in the player; `null` when it is not loaded there.
  */
 @Composable
 fun RecordingRow(
     recording: Recording,
-    isPlaying: Boolean,
-    playPositionMs: Long,
+    playback: RecordingPlayback?,
     actions: RecordingActions,
     modifier: Modifier = Modifier,
     background: Color = Nocturne.surfaceContainer,
@@ -87,76 +106,78 @@ fun RecordingRow(
     /** The AI work running on this recording, or `null`. */
     aiTask: AiTaskKind? = null,
 ) {
-    var isTranscriptOpen by rememberSaveable(recording.id) { mutableStateOf(false) }
+    var isOpen by rememberSaveable(recording.id) { mutableStateOf(false) }
     var isAiMenuOpen by remember { mutableStateOf(false) }
+    var isAskingToDelete by remember(recording.id) { mutableStateOf(false) }
     val transcript = texts?.transcript
+    val summary = texts?.summary
+    val isShownOpen = transcript != null && isOpen
+    val isPlaying = playback != null && !playback.isPaused
+
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(background),
+            .clip(RoundedCornerShape(16.dp))
+            .background(background)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(
-            modifier = Modifier.height(ROW_HEIGHT),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            RowButton(onClick = actions.onTogglePlay) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(
+                onClick = actions.onTogglePlay,
+                modifier = Modifier.size(44.dp),
+                colors = IconButtonDefaults.iconButtonColors(
+                    containerColor = Nocturne.primary,
+                    contentColor = Nocturne.onPrimaryFixed,
+                ),
+            ) {
                 if (isPlaying) {
-                    Icon(painterResource(R.drawable.ic_stop), contentDescription = "Stop", tint = Nocturne.tertiary)
+                    Icon(painterResource(R.drawable.ic_pause), contentDescription = "Pause")
                 } else {
-                    Icon(Icons.Default.PlayArrow, contentDescription = "Play", tint = Nocturne.primary)
+                    Icon(Icons.Default.PlayArrow, contentDescription = "Play")
                 }
             }
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        recording.createdAt.asRecordingDate(),
-                        color = Nocturne.onSurface,
-                        fontSize = 13.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = if (isPlaying) {
-                            playPositionMs.asClock() + " / " + recording.durationMs.asClock()
-                        } else {
-                            recording.durationMs.asClock()
-                        },
-                        color = Nocturne.outline,
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                    )
-                }
-                if (isPlaying) {
-                    LinearProgressIndicator(
-                        progress = progressOf(playPositionMs, recording.durationMs),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 3.dp),
-                        color = Nocturne.tertiary,
-                        trackColor = Nocturne.outlineVariant,
-                    )
-                }
-            }
-            if (transcript != null) {
-                RowButton(onClick = { isTranscriptOpen = !isTranscriptOpen }) {
+            if (playback != null) {
+                Spacer(Modifier.width(6.dp))
+                IconButton(
+                    onClick = actions.onStop,
+                    modifier = Modifier.size(40.dp),
+                    colors = IconButtonDefaults.iconButtonColors(containerColor = Nocturne.surfaceContainerHighest),
+                ) {
                     Icon(
-                        if (isTranscriptOpen) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                        contentDescription = if (isTranscriptOpen) "Hide the transcript" else "Show the transcript",
-                        tint = Nocturne.primary,
+                        painterResource(R.drawable.ic_stop),
+                        contentDescription = "Stop",
+                        tint = Nocturne.tertiary,
+                        modifier = Modifier.size(20.dp),
                     )
                 }
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 10.dp),
+            ) {
+                Text(
+                    recording.createdAt.formatted(RECORDING_DATE),
+                    color = Nocturne.onSurface,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    recording.createdAt.formatted(RECORDING_TIME),
+                    color = Nocturne.onSurfaceVariant,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                )
             }
             Box {
                 if (aiTask != null) {
                     // The AI is working on this recording: its button turns into a spinner.
-                    Box(Modifier.size(width = 44.dp, height = ROW_HEIGHT), contentAlignment = Alignment.Center) {
-                        WorkingSpinner(18.dp)
-                    }
+                    Box(Modifier.size(BUTTON), contentAlignment = Alignment.Center) { WorkingSpinner(20.dp) }
                 } else {
-                    RowButton(onClick = { isAiMenuOpen = true }) {
+                    IconButton(onClick = { isAiMenuOpen = true }, modifier = Modifier.size(BUTTON)) {
                         Icon(painterResource(R.drawable.ic_ai), contentDescription = "AI", tint = Nocturne.primary)
                     }
                 }
@@ -169,69 +190,162 @@ fun RecordingRow(
                         close,
                         onClick = {
                             // The transcript that was asked for is shown as soon as it arrives.
-                            isTranscriptOpen = true
+                            isOpen = true
                             actions.onTranscribe()
                         },
                     )
                 }
             }
-            RowButton(onClick = actions.onDelete) {
+            IconButton(onClick = { isAskingToDelete = true }, modifier = Modifier.size(BUTTON)) {
                 Icon(Icons.Default.Delete, contentDescription = "Delete recording", tint = Nocturne.outline)
             }
         }
-        val working = when (aiTask) {
+
+        PlaceBar(recording.durationMs, playback?.positionMs ?: 0L, actions.onSeek)
+
+        when (aiTask) {
             AiTaskKind.TRANSCRIBE -> "Transcribing…"
             AiTaskKind.SUMMARIZE -> "Summarizing…"
             null -> null
+        }?.let { working ->
+            Text(working, color = Nocturne.onSurfaceVariant, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 4.dp))
         }
-        val summary = texts?.summary
-        val isOpen = transcript != null && isTranscriptOpen
-        if (working != null) {
-            Row(
-                modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                WorkingSpinner(12.dp)
-                Spacer(Modifier.width(8.dp))
-                Text(working, color = Nocturne.outline, fontSize = 13.sp, maxLines = 1)
-            }
+
+        if (isAskingToDelete) {
+            DeleteQuestion(
+                onCancel = { isAskingToDelete = false },
+                onDelete = {
+                    isAskingToDelete = false
+                    actions.onDelete()
+                },
+            )
         }
-        if (isOpen) {
+
+        if (isShownOpen) {
             // Open: "Summary" and its line, a divider, "Full Message" and the whole transcript.
-            Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp)) {
+            Column(
+                modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 if (summary != null) {
-                    SectionTitle("Summary")
-                    OneLineText(summary, Nocturne.onSurface, Modifier.padding(top = 2.dp))
+                    Column {
+                        SectionTitle("Summary")
+                        OneLineText(summary, Nocturne.onSurface, Modifier.padding(top = 4.dp))
+                    }
                     Box(
                         Modifier
-                            .padding(vertical = 10.dp)
                             .fillMaxWidth()
                             .height(1.dp)
                             .background(Nocturne.outlineVariant),
                     )
                 }
-                SectionTitle("Full Message")
-                SelectionContainer {
-                    Text(
-                        text = transcript.orEmpty(),
-                        color = Nocturne.onSurface,
-                        fontSize = 14.sp,
-                        lineHeight = 21.sp,
-                        // Hebrew text starts from the right, English from the left.
-                        style = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 2.dp),
-                    )
+                Column {
+                    SectionTitle("Full Message")
+                    SelectionContainer {
+                        Text(
+                            text = transcript.orEmpty(),
+                            color = Nocturne.onSurface,
+                            fontSize = 15.sp,
+                            lineHeight = 22.sp,
+                            // Hebrew text starts from the right, English from the left.
+                            style = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp),
+                        )
+                    }
                 }
             }
-        } else if (summary != null && working == null) {
-            OneLineText(
-                summary,
-                Nocturne.onSurfaceVariant,
-                Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp),
-            )
+        } else if (summary != null) {
+            OneLineText(summary, Nocturne.onSurfaceVariant, Modifier.padding(horizontal = 4.dp))
         }
+
+        if (transcript != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Nocturne.surfaceContainerHighest)
+                    .clickable(role = Role.Button) { isOpen = !isOpen },
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    if (isOpen) "Hide full message" else "Show full message",
+                    color = Nocturne.primary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+                Spacer(Modifier.width(6.dp))
+                Icon(
+                    if (isOpen) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = Nocturne.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * The place in the recording: the time so far, a bar that can be dragged, the
+ * whole length. While it is dragged the bar follows the finger; the jump is
+ * made when the finger lets go.
+ */
+@Composable
+private fun PlaceBar(durationMs: Long, positionMs: Long, onSeek: (Long) -> Unit) {
+    var dragged by remember { mutableStateOf<Float?>(null) }
+    val length = durationMs.coerceAtLeast(1L).toFloat()
+    val shown = dragged ?: positionMs.toFloat().coerceIn(0f, length)
+    Row(
+        modifier = Modifier.padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(shown.toLong().asClock(), color = Nocturne.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.width(34.dp))
+        Slider(
+            value = shown,
+            onValueChange = { dragged = it },
+            onValueChangeFinished = {
+                dragged?.let { onSeek(it.toLong()) }
+                dragged = null
+            },
+            valueRange = 0f..length,
+            colors = SliderDefaults.colors(
+                thumbColor = Nocturne.onSurface,
+                activeTrackColor = Nocturne.tertiary,
+                inactiveTrackColor = Nocturne.outlineVariant,
+            ),
+            modifier = Modifier
+                .weight(1f)
+                .height(32.dp)
+                .semantics { contentDescription = "Place in the recording" },
+        )
+        Text(
+            durationMs.asClock(),
+            color = Nocturne.onSurfaceVariant,
+            fontSize = 12.sp,
+            textAlign = TextAlign.End,
+            modifier = Modifier.width(34.dp),
+        )
+    }
+}
+
+/** Asked inside the item, in place of a window over the screen. A deleted recording cannot be brought back. */
+@Composable
+private fun DeleteQuestion(onCancel: () -> Unit, onDelete: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(Nocturne.surfaceContainerHighest)
+            .padding(start = 14.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("Delete this recording?", color = Nocturne.onSurface, fontSize = 14.sp, modifier = Modifier.weight(1f))
+        TextButton(onClick = onCancel) { Text("Cancel", color = Nocturne.primary) }
+        TextButton(onClick = onDelete) { Text("Delete", color = Nocturne.error) }
     }
 }
 
@@ -242,13 +356,13 @@ private fun WorkingSpinner(size: Dp) {
             .size(size)
             .semantics { contentDescription = "Working" },
         color = Nocturne.tertiary,
-        strokeWidth = 2.dp,
+        strokeWidth = 2.5.dp,
     )
 }
 
 @Composable
 private fun SectionTitle(title: String) {
-    Text(title, color = Nocturne.primary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp)
+    Text(title, color = Nocturne.primary, fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.5.sp)
 }
 
 /**
@@ -257,7 +371,7 @@ private fun SectionTitle(title: String) {
  */
 @Composable
 private fun OneLineText(text: String, color: Color, modifier: Modifier = Modifier) {
-    var fontSize by remember(text) { mutableStateOf(13.sp) }
+    var fontSize by remember(text) { mutableStateOf(14.sp) }
     var isFitted by remember(text) { mutableStateOf(false) }
     Text(
         text = text,
@@ -283,16 +397,11 @@ private fun OneLineText(text: String, color: Color, modifier: Modifier = Modifie
 
 private const val MIN_ONE_LINE_SP = 9f
 
+/** The size of the item's plain buttons (AI, delete). */
+private val BUTTON = 40.dp
+
 /** For previews. */
-val noRecordingActions = RecordingActions({}, {}, {}, {})
-
-private val ROW_HEIGHT = 48.dp
-
-/** A button of the row: the usual touch size sideways, but no taller than the row. */
-@Composable
-private fun RowButton(onClick: () -> Unit, icon: @Composable () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.size(width = 44.dp, height = ROW_HEIGHT)) { icon() }
-}
+val noRecordingActions = RecordingActions({}, {}, {}, {}, {}, {})
 
 /** The wide button that starts a recording, and stops it while it runs (showing its length so far). */
 @Composable
@@ -364,16 +473,14 @@ fun DeleteRecordingDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
     )
 }
 
-private fun progressOf(positionMs: Long, durationMs: Long): Float =
-    if (durationMs <= 0L) 0f else (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
-
 /** Minutes and seconds, for example "1:05". */
 fun Long.asClock(): String {
     val totalSeconds = this / 1000
     return "%d:%02d".format(Locale.ENGLISH, totalSeconds / 60, totalSeconds % 60)
 }
 
-private fun Long.asRecordingDate(): String =
-    RECORDING_DATE_FORMAT.format(Instant.ofEpochMilli(this).atZone(ZoneId.systemDefault()))
+private fun Long.formatted(format: DateTimeFormatter): String =
+    format.format(Instant.ofEpochMilli(this).atZone(ZoneId.systemDefault()))
 
-private val RECORDING_DATE_FORMAT = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", Locale.ENGLISH)
+private val RECORDING_DATE = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
+private val RECORDING_TIME = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)

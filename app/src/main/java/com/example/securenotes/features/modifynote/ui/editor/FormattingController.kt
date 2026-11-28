@@ -14,7 +14,6 @@ import com.example.securenotes.features.modifynote.ui.editor.model.EditorSnapsho
 import com.example.securenotes.features.modifynote.ui.editor.model.FormatAction
 import com.example.securenotes.features.modifynote.ui.editor.model.FormattingActiveState
 import com.example.securenotes.features.modifynote.ui.editor.model.InlineStyle
-import com.example.securenotes.features.modifynote.ui.editor.recording.InlineRecording
 import com.example.securenotes.features.modifynote.ui.editor.recording.RecordingLineEdits
 import com.example.securenotes.features.modifynote.ui.editor.recording.RecordingLines
 import com.example.securenotes.features.modifynote.ui.editor.span.SpanCodec
@@ -31,7 +30,7 @@ import com.example.securenotes.shared.data.richtext.RecordingToken
  *   selection, or with only a caret, set the style for the next typing ([TypingStyle]).
  * - **Toolbar state.** [onActiveStateChanged] receives what is active at the caret.
  * - **Recordings in the text.** A recording is a line of its own ([RecordingLines]
- *   draws it). An edit that would take one out is not made; [onRecordingRemovalRequested]
+ *   keeps room for its item). An edit that would take one out is not made; [onRecordingRemovalRequested]
  *   is told instead, and makes it by calling `proceed` once the user agreed.
  *
  * The formatting rules themselves live in `format/` and only touch the [Editable];
@@ -201,14 +200,17 @@ class FormattingController(
     // ── Recordings in the text ──────────────────────────────────────────
 
     /**
-     * The recordings to draw, by uuid. A recording line whose uuid is not among
-     * them says that the recording is not available.
+     * The item of this recording is [heightPx] tall (with the room around it):
+     * its line gets that height. Not an edit: nothing to undo.
      */
-    fun showRecordings(recordings: Map<String, InlineRecording>) {
-        val heightsChanged = recordingLines.show(recordings)
+    fun setRecordingLineHeight(uuid: String, heightPx: Int) {
+        if (!recordingLines.setHeight(uuid, heightPx)) return
         val text = editText.text ?: return
-        // A line that got or lost its summary changes height: the spans are put again.
-        if (heightsChanged) runProgrammaticEdit(text) {}
+        runProgrammaticEdit(text) {}
+        // The lines beneath moved, but the text box goes on drawing them from what it
+        // drew before, at their old place (under the item). Setting the shadow, to the
+        // nothing it already is, is the public call that makes it draw all its text anew.
+        editText.setShadowLayer(0f, 0f, 0f, 0)
     }
 
     /** Takes the lines of these recordings out of the text (they were deleted elsewhere). One undo step. */
@@ -223,7 +225,6 @@ class FormattingController(
     /** One undo step. Works without a caret too: the recording then goes to the end. */
     private fun insertRecording(text: Editable, uuid: String) {
         val caret = currentSelection()?.start ?: text.length
-        recordingLines.await(uuid)
         edit(text) {
             val newCaret = RecordingLineEdits.insert(text, caret, uuid)
             editText.setSelection(newCaret.coerceIn(0, text.length))

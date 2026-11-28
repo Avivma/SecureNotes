@@ -10,13 +10,14 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface RecordingDao {
 
-    @Query("SELECT * FROM recordings ORDER BY createdAt ASC, id ASC")
+    /** Newest first, like the two below. */
+    @Query("SELECT * FROM recordings ORDER BY createdAt DESC, id DESC")
     fun observeAll(): Flow<List<RecordingEntity>>
 
-    @Query("SELECT * FROM recordings WHERE noteId = :noteId ORDER BY createdAt ASC, id ASC")
+    @Query("SELECT * FROM recordings WHERE noteId = :noteId ORDER BY createdAt DESC, id DESC")
     fun observeForNote(noteId: Int): Flow<List<RecordingEntity>>
 
-    @Query("SELECT * FROM recordings WHERE noteId = :noteId ORDER BY createdAt ASC, id ASC")
+    @Query("SELECT * FROM recordings WHERE noteId = :noteId ORDER BY createdAt DESC, id DESC")
     suspend fun getForNote(noteId: Int): List<RecordingEntity>
 
     @Query("SELECT * FROM recordings WHERE id = :id")

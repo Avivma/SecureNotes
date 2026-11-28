@@ -47,15 +47,15 @@ class RecordingRepositoryTest {
     }
 
     @Test
-    fun addedRecordings_areListedOldestFirst_onTheirNoteOnly() = runBlocking {
+    fun addedRecordings_areListedNewestFirst_onTheirNoteOnly() = runBlocking {
         add(NOTE, "first", durationMs = 1_000)
         add(NOTE, "second", durationMs = 2_000)
         add(OTHER_NOTE, "other", durationMs = 3_000)
 
         val recordings = recordingsOf(NOTE)
 
-        assertEquals(listOf(1_000L, 2_000L), recordings.map { it.durationMs })
-        assertEquals("first", recordings[0].file.readText())
+        assertEquals(listOf(2_000L, 1_000L), recordings.map { it.durationMs })
+        assertEquals("second", recordings[0].file.readText())
         assertEquals(1, recordingsOf(OTHER_NOTE).size)
     }
 
@@ -63,7 +63,7 @@ class RecordingRepositoryTest {
     fun deletingARecording_removesItsFile_andLeavesTheOthers() = runBlocking {
         add(NOTE, "first", durationMs = 1_000)
         add(NOTE, "second", durationMs = 2_000)
-        val (first, second) = recordingsOf(NOTE)
+        val (second, first) = recordingsOf(NOTE)
 
         repository.delete(first.id)
 

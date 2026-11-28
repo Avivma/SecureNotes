@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,7 +47,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.securenotes.features.recordings.domain.NoteRecordings
 import com.example.securenotes.features.recordings.domain.Recording
-import com.example.securenotes.features.recordings.ui.components.DeleteRecordingDialog
+import com.example.securenotes.features.recordings.ui.components.NO_NOTE_LABEL
 import com.example.securenotes.features.recordings.ui.components.RecordingActions
 import com.example.securenotes.features.recordings.ui.components.QuickRecordingDialog
 import com.example.securenotes.features.recordings.ui.components.RecordButton
@@ -60,9 +61,9 @@ import com.example.securenotes.shared.ui.theme.Nocturne
 import java.io.File
 
 /**
- * The Recordings tab: every note that has voice recordings, with them. A
- * recording can be played and deleted here; a tap on a note's frame opens the
- * note. "Record" at the bottom makes a recording and lets the user pick the
+ * The Recordings tab: every note that has voice recordings, with them, and
+ * the recordings that belong to no note. A recording can be played and deleted
+ * here; a tap on a note's frame opens the note. "Record" at the bottom makes a recording and lets the user pick the
  * note it belongs to while it runs.
  * New recordings are made inside a note.
  */
@@ -74,7 +75,6 @@ fun AllRecordingsScreen(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val navigationViewModel = LocalNavigationViewModel.current
-    var recordingToDelete by remember { mutableStateOf<Recording?>(null) }
 
     LaunchedEffect(Unit) {
         viewModel.action(RecordingsIntention.ShowAllNotes)
@@ -87,7 +87,10 @@ fun AllRecordingsScreen(
     val actionsOf: (Recording) -> RecordingActions = { recording ->
         RecordingActions(
             onTogglePlay = { viewModel.action(RecordingsIntention.TogglePlay(recording)) },
-            onDelete = { recordingToDelete = recording },
+            onStop = { viewModel.action(RecordingsIntention.StopPlaying) },
+            onSeek = { viewModel.action(RecordingsIntention.Seek(recording, it)) },
+            // The item itself asks before it calls this.
+            onDelete = { viewModel.action(RecordingsIntention.Delete(recording)) },
             onSummarize = { viewModel.action(RecordingsIntention.Summarize(recording)) },
             onTranscribe = { viewModel.action(RecordingsIntention.Transcribe(recording)) },
         )
@@ -151,16 +154,6 @@ fun AllRecordingsScreen(
             onCancel = { viewModel.action(RecordingsIntention.DiscardRecording) },
         )
     }
-
-    recordingToDelete?.let { recording ->
-        DeleteRecordingDialog(
-            onConfirm = {
-                recordingToDelete = null
-                viewModel.action(RecordingsIntention.Delete(recording))
-            },
-            onDismiss = { recordingToDelete = null },
-        )
-    }
 }
 
 @Composable
@@ -179,7 +172,16 @@ private fun AllRecordingsList(
         }
         return
     }
+    // A recording that was just made is at the top: the list goes there so it is seen.
+    val listState = rememberLazyListState()
+    val newestId = state.notesWithRecordings.maxOfOrNull { note -> note.recordings.maxOf { it.id } } ?: 0
+    var knownNewestId by remember { mutableStateOf(newestId) }
+    LaunchedEffect(newestId) {
+        if (newestId > knownNewestId) listState.animateScrollToItem(0)
+        knownNewestId = newestId
+    }
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -202,17 +204,19 @@ private fun NoteRecordingsCard(
     onOpenNote: () -> Unit,
     actionsOf: (Recording) -> RecordingActions,
 ) {
+    val hasNote = note.noteId != Recording.NO_NOTE
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(Nocturne.surfaceContainerLow)
             // The frame opens the note; the recordings inside it keep their own taps.
-            .clickable(onClickLabel = "Open note", onClick = onOpenNote)
+            // Recordings that belong to no note have no note to open.
+            .then(if (hasNote) Modifier.clickable(onClickLabel = "Open note", onClick = onOpenNote) else Modifier)
             .padding(12.dp),
     ) {
         Text(
-            text = note.noteTitle.ifBlank { "(untitled)" },
+            text = if (hasNote) note.noteTitle.ifBlank { "(untitled)" } else NO_NOTE_LABEL,
             color = Nocturne.onSurface,
             fontSize = 17.sp,
             fontWeight = FontWeight.Bold,
@@ -226,8 +230,7 @@ private fun NoteRecordingsCard(
             if (index > 0) Spacer(Modifier.height(8.dp))
             RecordingRow(
                 recording = recording,
-                isPlaying = state.playingId == recording.id,
-                playPositionMs = state.playPositionMs,
+                playback = state.playbackOf(recording),
                 actions = actionsOf(recording),
                 texts = state.texts[recording.id],
                 aiTask = state.aiTasks[recording.id],

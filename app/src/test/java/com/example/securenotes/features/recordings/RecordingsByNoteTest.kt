@@ -30,6 +30,19 @@ class RecordingsByNoteTest {
         assertEquals(emptyList<Any>(), ObserveRecordingsByNoteUseCase.groupByNote(recordings, emptyMap()))
     }
 
+    @Test
+    fun recordingsThatBelongToNoNote_areAGroupOfTheirOwn() {
+        val recordings = listOf(
+            recording(id = 1, noteId = 10, createdAt = 100),
+            recording(id = 2, noteId = Recording.NO_NOTE, createdAt = 200),
+        )
+
+        val groups = ObserveRecordingsByNoteUseCase.groupByNote(recordings, mapOf(10 to "ten"))
+
+        assertEquals(listOf(Recording.NO_NOTE, 10), groups.map { it.noteId })
+        assertEquals(listOf(2), groups[0].recordings.map { it.id })
+    }
+
     private fun recording(id: Int, noteId: Int, createdAt: Long) =
         Recording(id, noteId, File("r$id.m4a"), durationMs = 1_000, createdAt = createdAt)
 }
