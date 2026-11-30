@@ -9,8 +9,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import javax.inject.Inject
 
-/** The tabs of the home screen, in their order on screen. */
-enum class HomeTab { ALL, RECENT, REMINDERS, RECORDINGS }
+/** The places of the home screen, in their order in the bottom bar. "Recent" is an order of the notes inside NOTES, not a place. */
+enum class HomeTab { NOTES, REMINDERS, RECORDINGS }
 
 @HiltViewModel
 class ActivityNavigationViewModel @Inject constructor() : ViewModel() {
