@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -221,6 +222,52 @@ fun RecordingRow(
             )
         }
 
+        if (transcript != null) {
+            // One line that opens and closes the item: the summary (or how the message begins) and an arrow.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 44.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(
+                        role = Role.Button,
+                        onClickLabel = if (isOpen) "Hide full message" else "Show full message",
+                    ) { isOpen = !isOpen }
+                    .padding(start = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (summary != null) {
+                    OneLineText(summary, Nocturne.onSurfaceVariant, Modifier.weight(1f))
+                } else {
+                    Text(
+                        text = transcript,
+                        color = Nocturne.onSurfaceVariant,
+                        fontSize = 14.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .background(Nocturne.surfaceContainerHighest, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        if (isOpen) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                        contentDescription = null,
+                        tint = Nocturne.primary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        } else if (summary != null) {
+            OneLineText(summary, Nocturne.onSurfaceVariant, Modifier.padding(horizontal = 4.dp))
+        }
+
         if (isShownOpen) {
             // Open: "Summary" and its line, a divider, "Full Message" and the whole transcript.
             Column(
@@ -255,35 +302,6 @@ fun RecordingRow(
                         )
                     }
                 }
-            }
-        } else if (summary != null) {
-            OneLineText(summary, Nocturne.onSurfaceVariant, Modifier.padding(horizontal = 4.dp))
-        }
-
-        if (transcript != null) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Nocturne.surfaceContainerHighest)
-                    .clickable(role = Role.Button) { isOpen = !isOpen },
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    if (isOpen) "Hide full message" else "Show full message",
-                    color = Nocturne.primary,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                )
-                Spacer(Modifier.width(6.dp))
-                Icon(
-                    if (isOpen) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                    contentDescription = null,
-                    tint = Nocturne.primary,
-                    modifier = Modifier.size(20.dp),
-                )
             }
         }
     }
