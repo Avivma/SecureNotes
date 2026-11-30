@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -46,19 +47,27 @@ import com.example.securenotes.shared.ui.theme.Nocturne
 private val recordingRed = Color(0xFFE5484D)
 
 /**
- * The window of a recording made from the Recordings tab. It is open exactly
- * while the recording runs: Stop saves it, Cancel (and Back) throws it away,
- * and "Belongs to" picks its note; left alone, it belongs to no note.
+ * The window of a running recording, wherever it was started. It is open
+ * exactly while the recording runs: Pause holds it and Resume goes on in the
+ * same recording, Stop saves it, Cancel (and Back) throws it away.
+ *
+ * A recording started inside a note belongs to that note: [fixedNoteTitle] is
+ * its title, and it cannot be changed. A recording started from the Recordings
+ * tab leaves [fixedNoteTitle] `null`: "Belongs to" then picks its note among
+ * [notes]; left alone, it belongs to no note.
  */
 @Composable
-fun QuickRecordingDialog(
+fun RecordingDialog(
     elapsedMs: Long,
-    notes: List<NoteChoice>,
-    /** `null` is no note. */
-    chosenNoteId: Int?,
-    onChooseNote: (Int?) -> Unit,
+    isPaused: Boolean,
+    onTogglePause: () -> Unit,
     onStop: () -> Unit,
     onCancel: () -> Unit,
+    fixedNoteTitle: String? = null,
+    notes: List<NoteChoice> = emptyList(),
+    /** `null` is no note. */
+    chosenNoteId: Int? = null,
+    onChooseNote: (Int?) -> Unit = {},
 ) {
     var isPickingNote by remember { mutableStateOf(false) }
     Dialog(
@@ -84,9 +93,12 @@ fun QuickRecordingDialog(
             } else {
                 RecordingInProgress(
                     elapsedMs = elapsedMs,
-                    noteTitle = notes.firstOrNull { it.id == chosenNoteId }?.title?.ifBlank { "(untitled)" }
+                    isPaused = isPaused,
+                    onTogglePause = onTogglePause,
+                    noteTitle = (fixedNoteTitle ?: notes.firstOrNull { it.id == chosenNoteId }?.title)
+                        ?.ifBlank { "(untitled)" }
                         ?: NO_NOTE_LABEL,
-                    onPickNote = { isPickingNote = true },
+                    onPickNote = if (fixedNoteTitle == null) ({ isPickingNote = true }) else null,
                     onStop = onStop,
                     onCancel = onCancel,
                 )
@@ -96,10 +108,13 @@ fun QuickRecordingDialog(
 }
 
 @Composable
-private fun RecordingInProgress(
+private fun ColumnScope.RecordingInProgress(
     elapsedMs: Long,
+    isPaused: Boolean,
+    onTogglePause: () -> Unit,
     noteTitle: String,
-    onPickNote: () -> Unit,
+    /** `null`: the note cannot be changed. */
+    onPickNote: (() -> Unit)?,
     onStop: () -> Unit,
     onCancel: () -> Unit,
 ) {
@@ -107,12 +122,17 @@ private fun RecordingInProgress(
         Box(
             modifier = Modifier
                 .size(12.dp)
-                .background(recordingRed, CircleShape),
+                .background(if (isPaused) Nocturne.outline else recordingRed, CircleShape),
         )
         Spacer(Modifier.width(10.dp))
-        Text("Recording", color = Nocturne.onSurface, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text(
+            if (isPaused) "Paused" else "Recording",
+            color = Nocturne.onSurface,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold,
+        )
         Spacer(Modifier.weight(1f))
-        Text(elapsedMs.asClock(), color = recordingRed, fontSize = 20.sp)
+        Text(elapsedMs.asClock(), color = if (isPaused) Nocturne.onSurfaceVariant else recordingRed, fontSize = 20.sp)
     }
     Spacer(Modifier.height(20.dp))
     Text("Belongs to", color = Nocturne.outline, fontSize = 12.sp)
@@ -122,7 +142,10 @@ private fun RecordingInProgress(
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(Nocturne.surfaceContainer)
-            .clickable(onClickLabel = "Choose the note", onClick = onPickNote)
+            .then(
+                if (onPickNote != null) Modifier.clickable(onClickLabel = "Choose the note", onClick = onPickNote)
+                else Modifier,
+            )
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -134,28 +157,54 @@ private fun RecordingInProgress(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        Text("Change", color = Nocturne.primary, fontSize = 13.sp)
+        if (onPickNote != null) Text("Change", color = Nocturne.primary, fontSize = 13.sp)
     }
     Spacer(Modifier.height(20.dp))
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        WideButton(
+            text = if (isPaused) "Resume" else "Pause",
+            iconRes = if (isPaused) R.drawable.ic_mic else R.drawable.ic_pause,
+            background = Nocturne.surfaceContainer,
+            content = Nocturne.onSurface,
+            onClick = onTogglePause,
+            modifier = Modifier.weight(1f),
+        )
+        WideButton(
+            text = "Stop",
+            iconRes = R.drawable.ic_stop,
+            background = recordingRed,
+            content = Color.White,
+            onClick = onStop,
+            modifier = Modifier.weight(1f),
+        )
+    }
+    Spacer(Modifier.height(4.dp))
+    TextButton(onClick = onCancel, modifier = Modifier.align(Alignment.End)) {
+        Text("Cancel", color = Nocturne.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun WideButton(
+    text: String,
+    iconRes: Int,
+    background: Color,
+    content: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.End,
+        modifier = modifier
+            .clip(RoundedCornerShape(50))
+            .background(background)
+            .clickable(onClick = onClick)
+            .padding(vertical = 12.dp),
+        horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TextButton(onClick = onCancel) { Text("Cancel", color = Nocturne.onSurfaceVariant) }
-        Spacer(Modifier.width(8.dp))
-        Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(50))
-                .background(recordingRed)
-                .clickable(onClick = onStop)
-                .padding(horizontal = 18.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(painterResource(R.drawable.ic_stop), contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text("Stop", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-        }
+        Icon(painterResource(iconRes), contentDescription = null, tint = content, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(text, color = content, fontSize = 15.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -204,11 +253,19 @@ private fun NoteLine(title: String, isChosen: Boolean, onClick: () -> Unit) {
 
 @Preview
 @Composable
-private fun QuickRecordingDialogPreview() {
-    QuickRecordingDialog(
+private fun RecordingDialogPreview() {
+    RecordingDialog(
         elapsedMs = 42_000,
+        isPaused = false, onTogglePause = {}, onStop = {}, onCancel = {},
         notes = listOf(NoteChoice(1, "Meeting with the architect"), NoteChoice(2, "Shopping")),
-        chosenNoteId = null,
-        onChooseNote = {}, onStop = {}, onCancel = {},
+    )
+}
+
+@Preview
+@Composable
+private fun RecordingDialogInANotePreview() {
+    RecordingDialog(
+        elapsedMs = 42_000, isPaused = true, onTogglePause = {}, onStop = {}, onCancel = {},
+        fixedNoteTitle = "Meeting with the architect",
     )
 }

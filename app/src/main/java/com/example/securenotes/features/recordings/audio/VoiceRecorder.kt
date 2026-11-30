@@ -17,12 +17,24 @@ class VoiceRecorder @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
     private var recorder: MediaRecorder? = null
+    /** When the running stretch began: the start, or the last time the recording went on after a pause. */
     private var startedAt = 0L
+    /** What was recorded before the last pause. */
+    private var recordedBeforeMs = 0L
 
+    /** A recording is open; it may be paused. */
     val isRecording: Boolean get() = recorder != null
 
-    /** How long the current recording runs, in milliseconds. */
-    val elapsedMs: Long get() = if (isRecording) SystemClock.elapsedRealtime() - startedAt else 0L
+    var isPaused = false
+        private set
+
+    /** How much was recorded so far, in milliseconds. Time spent paused is not counted. */
+    val elapsedMs: Long
+        get() = when {
+            !isRecording -> 0L
+            isPaused -> recordedBeforeMs
+            else -> recordedBeforeMs + SystemClock.elapsedRealtime() - startedAt
+        }
 
     /**
      * Starts recording into [file]. [onLimitReached] is called on the calling
@@ -49,6 +61,8 @@ class VoiceRecorder @Inject constructor(
                 start()
             }
             recorder = newRecorder
+            recordedBeforeMs = 0L
+            isPaused = false
             startedAt = SystemClock.elapsedRealtime()
             true
         } catch (e: IOException) {
@@ -57,6 +71,35 @@ class VoiceRecorder @Inject constructor(
         } catch (e: RuntimeException) {
             // The microphone is in use by another app, or the permission is missing.
             newRecorder.release()
+            false
+        }
+    }
+
+    /** Stops listening and keeps the file open; [resume] goes on in the same file. Returns whether it is paused now. */
+    fun pause(): Boolean {
+        val current = recorder ?: return false
+        if (isPaused) return true
+        return try {
+            current.pause()
+            recordedBeforeMs += SystemClock.elapsedRealtime() - startedAt
+            isPaused = true
+            true
+        } catch (e: RuntimeException) {
+            false
+        }
+    }
+
+    /** Goes on after [pause]. Returns whether it is recording now. */
+    fun resume(): Boolean {
+        val current = recorder ?: return false
+        if (!isPaused) return true
+        return try {
+            current.resume()
+            startedAt = SystemClock.elapsedRealtime()
+            isPaused = false
+            true
+        } catch (e: RuntimeException) {
+            // The microphone was taken by another app in the meantime.
             false
         }
     }
@@ -70,6 +113,7 @@ class VoiceRecorder @Inject constructor(
         val current = recorder ?: return null
         val duration = elapsedMs
         recorder = null
+        isPaused = false
         return try {
             current.stop()
             duration

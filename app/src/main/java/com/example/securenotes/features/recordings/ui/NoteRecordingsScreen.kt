@@ -51,6 +51,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.securenotes.features.recordings.domain.Recording
 import com.example.securenotes.features.recordings.ui.components.RecordingActions
 import com.example.securenotes.features.recordings.ui.components.RecordButton
+import com.example.securenotes.features.recordings.ui.components.RecordingDialog
 import com.example.securenotes.features.recordings.ui.components.RecordingRow
 import com.example.securenotes.features.recordings.ui.components.noRecordingActions
 import com.example.securenotes.navigation.Navigation
@@ -140,12 +141,20 @@ fun NoteRecordingsScreen(
     NoteRecordingsContent(
         state = state,
         onBack = goBack,
-        onRecordClick = {
-            if (state.isRecording) viewModel.action(RecordingsIntention.StopRecording) else startOrAskForMicrophone()
-        },
-        onCancelRecording = { viewModel.action(RecordingsIntention.DiscardRecording) },
+        onRecordClick = { startOrAskForMicrophone() },
         actionsOf = actionsOf,
     )
+
+    if (state.isRecording) {
+        RecordingDialog(
+            elapsedMs = state.recordingElapsedMs,
+            isPaused = state.isRecordingPaused,
+            onTogglePause = { viewModel.action(RecordingsIntention.ToggleRecordingPause) },
+            onStop = { viewModel.action(RecordingsIntention.StopRecording) },
+            onCancel = { viewModel.action(RecordingsIntention.DiscardRecording) },
+            fixedNoteTitle = state.noteTitle,
+        )
+    }
 }
 
 @Composable
@@ -153,7 +162,6 @@ private fun NoteRecordingsContent(
     state: RecordingsUiState,
     onBack: () -> Unit,
     onRecordClick: () -> Unit,
-    onCancelRecording: () -> Unit,
     actionsOf: (Recording) -> RecordingActions,
 ) {
     Column(
@@ -210,12 +218,7 @@ private fun NoteRecordingsContent(
         }
 
         Column(modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
-            RecordButton(
-                isRecording = state.isRecording,
-                elapsedMs = state.recordingElapsedMs,
-                onClick = onRecordClick,
-                onCancel = onCancelRecording,
-            )
+            RecordButton(onClick = onRecordClick)
         }
     }
 }
@@ -244,6 +247,6 @@ private fun NoteRecordingsPreview() {
             playingId = 2,
             playPositionMs = 30_000,
         ),
-        onBack = {}, onRecordClick = {}, onCancelRecording = {}, actionsOf = { noRecordingActions },
+        onBack = {}, onRecordClick = {}, actionsOf = { noRecordingActions },
     )
 }

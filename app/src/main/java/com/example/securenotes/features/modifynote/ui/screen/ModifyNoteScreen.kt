@@ -88,6 +88,7 @@ import com.example.securenotes.features.recordings.ui.RecordingsIntention
 import com.example.securenotes.features.recordings.ui.RecordingsViewModel
 import com.example.securenotes.features.recordings.ui.components.DeleteRecordingDialog
 import com.example.securenotes.features.recordings.ui.components.RecordingActions
+import com.example.securenotes.features.recordings.ui.components.RecordingDialog
 import com.example.securenotes.features.recordings.ui.components.RecordingRow
 import com.example.securenotes.navigation.Navigation
 import com.example.securenotes.shared.search.SearchHelper
@@ -121,8 +122,6 @@ data class ModifyNoteActions(
     val onRecord: () -> Unit,
     /** Records without leaving the note; the recording is then shown inside the text. */
     val onRecordIntoText: () -> Unit,
-    val onStopRecording: () -> Unit,
-    val onCancelRecording: () -> Unit,
     val onTitleChanged: (String) -> Unit,
     val onTitleFocused: () -> Unit,
     val onContentFocused: () -> Unit,
@@ -319,10 +318,7 @@ fun ModifyNoteScreen(
     }
 
     BackHandler {
-        if (recordingsState.isRecording) {
-            // Only Stop keeps a recording; going back throws it away, and stays in the note.
-            recordingsViewModel.action(RecordingsIntention.DiscardRecording)
-        } else if (isSearchVisible) {
+        if (isSearchVisible) {
             viewModel.action(ModifyNoteIntention.HideSearch)
         } else {
             val imm = context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
@@ -341,9 +337,7 @@ fun ModifyNoteScreen(
         searchMatchText = searchMatchText,
         showSearchNav = showSearchNav,
         initialSearchQuery = activeSearchQuery,
-        showFormattingToolbar = contentFocused || recordingsState.isRecording,
-        isRecording = recordingsState.isRecording,
-        recordingElapsedMs = recordingsState.recordingElapsedMs,
+        showFormattingToolbar = contentFocused,
         formattingActiveState = activeFormattingState,
         isRichPanelOpen = isRichPanelOpen,
         recordingsCount = recordingsState.recordings.size,
@@ -395,8 +389,6 @@ fun ModifyNoteScreen(
             onRecordings = { openRecordings(false) },
             onRecord = { openRecordings(true) },
             onRecordIntoText = recordIntoText,
-            onStopRecording = { recordingsViewModel.action(RecordingsIntention.StopRecording) },
-            onCancelRecording = { recordingsViewModel.action(RecordingsIntention.DiscardRecording) },
             onTitleChanged = { viewModel.action(ModifyNoteIntention.TitleChanged(it)) },
             onTitleFocused = {
                 contentFocused = false
@@ -469,6 +461,19 @@ fun ModifyNoteScreen(
         onDismissDelete = { viewModel.action(ModifyNoteIntention.DismissDeleteDialog) },
     )
 
+    // The same window as in the recordings screens. Stop places the recording in the text; Cancel and Back throw it away.
+    if (recordingsState.isRecording) {
+        val noteTitle by viewModel.data.title.observeAsState("")
+        RecordingDialog(
+            elapsedMs = recordingsState.recordingElapsedMs,
+            isPaused = recordingsState.isRecordingPaused,
+            onTogglePause = { recordingsViewModel.action(RecordingsIntention.ToggleRecordingPause) },
+            onStop = { recordingsViewModel.action(RecordingsIntention.StopRecording) },
+            onCancel = { recordingsViewModel.action(RecordingsIntention.DiscardRecording) },
+            fixedNoteTitle = noteTitle,
+        )
+    }
+
     // Taking a recording out of the text deletes it in full, so it is asked first.
     recordingRemoval?.let { removal ->
         DeleteRecordingDialog(
@@ -508,8 +513,6 @@ private fun DisplayModifyNoteScreen(
     showSearchNav: Boolean,
     initialSearchQuery: String,
     showFormattingToolbar: Boolean,
-    isRecording: Boolean,
-    recordingElapsedMs: Long,
     formattingActiveState: FormattingActiveState,
     isRichPanelOpen: Boolean,
     recordingsCount: Int,
@@ -683,7 +686,7 @@ private fun DisplayModifyNoteScreen(
         // Formatting UI — shown only while the content editor has focus. It sits
         // inside the imePadding column, so it docks just above the keyboard.
         if (showFormattingToolbar) {
-            if (isRichPanelOpen && !isRecording) {
+            if (isRichPanelOpen) {
                 RichFormattingPanel(
                     activeState = formattingActiveState,
                     onAction = { action ->
@@ -697,11 +700,7 @@ private fun DisplayModifyNoteScreen(
                 isRichPanelOpen = isRichPanelOpen,
                 onAction = onFormatAction,
                 onRichPanelOpenChange = onRichPanelOpenChange,
-                isRecording = isRecording,
-                recordingElapsedMs = recordingElapsedMs,
                 onRecord = actions.onRecordIntoText,
-                onStopRecording = actions.onStopRecording,
-                onCancelRecording = actions.onCancelRecording,
             )
         }
     }
@@ -750,7 +749,7 @@ private val noopActions = ModifyNoteActions(
     onSearchPrev = {}, onCancelSearch = {}, onClearSearch = {},
     onRevealSearch = {}, onDelete = {},
     onRecordings = {}, onRecord = {},
-    onRecordIntoText = {}, onStopRecording = {}, onCancelRecording = {},
+    onRecordIntoText = {},
     onTitleChanged = {},
     onTitleFocused = {}, onContentFocused = {},
     onTitleEditTextReady = {}, onContentEditTextReady = {},
@@ -769,8 +768,6 @@ private fun DisplayModifyNoteEditorPreview() {
             showSearchNav = false,
             initialSearchQuery = "",
             showFormattingToolbar = true,
-            isRecording = false,
-            recordingElapsedMs = 0L,
             formattingActiveState = FormattingActiveState(inlineStyles = setOf(InlineStyle.BOLD)),
             isRichPanelOpen = true,
             recordingsCount = 2,

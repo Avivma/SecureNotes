@@ -49,8 +49,8 @@ import com.example.securenotes.features.recordings.domain.NoteRecordings
 import com.example.securenotes.features.recordings.domain.Recording
 import com.example.securenotes.features.recordings.ui.components.NO_NOTE_LABEL
 import com.example.securenotes.features.recordings.ui.components.RecordingActions
-import com.example.securenotes.features.recordings.ui.components.QuickRecordingDialog
 import com.example.securenotes.features.recordings.ui.components.RecordButton
+import com.example.securenotes.features.recordings.ui.components.RecordingDialog
 import com.example.securenotes.features.recordings.ui.components.RecordingRow
 import com.example.securenotes.features.recordings.ui.components.noRecordingActions
 import com.example.securenotes.navigation.Navigation
@@ -127,8 +127,6 @@ fun AllRecordingsScreen(
                 )
             }
             RecordButton(
-                isRecording = false,
-                elapsedMs = 0L,
                 onClick = {
                     val isGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
                         PackageManager.PERMISSION_GRANTED
@@ -138,20 +136,21 @@ fun AllRecordingsScreen(
                         askForMicrophone.launch(Manifest.permission.RECORD_AUDIO)
                     }
                 },
-                onCancel = {},
                 modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp),
             )
         }
     }
 
     if (state.isQuickRecording) {
-        QuickRecordingDialog(
+        RecordingDialog(
             elapsedMs = state.recordingElapsedMs,
+            isPaused = state.isRecordingPaused,
+            onTogglePause = { viewModel.action(RecordingsIntention.ToggleRecordingPause) },
+            onStop = { viewModel.action(RecordingsIntention.StopRecording) },
+            onCancel = { viewModel.action(RecordingsIntention.DiscardRecording) },
             notes = state.noteChoices,
             chosenNoteId = state.quickRecordingNoteId,
             onChooseNote = { viewModel.action(RecordingsIntention.ChooseQuickRecordingNote(it)) },
-            onStop = { viewModel.action(RecordingsIntention.StopRecording) },
-            onCancel = { viewModel.action(RecordingsIntention.DiscardRecording) },
         )
     }
 }

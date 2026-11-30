@@ -403,22 +403,14 @@ private val BUTTON = 40.dp
 /** For previews. */
 val noRecordingActions = RecordingActions({}, {}, {}, {}, {}, {})
 
-/** The wide button that starts a recording, and stops it while it runs (showing its length so far). */
+/** The wide button that starts a recording. While it runs, [RecordingDialog] is shown. */
 @Composable
-fun RecordButton(
-    isRecording: Boolean,
-    elapsedMs: Long,
-    onClick: () -> Unit,
-    /** The X shown while recording: stop and throw the recording away. */
-    onCancel: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val recordingRed = Color(0xFFE5484D)
+fun RecordButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(if (isRecording) recordingRed.copy(alpha = 0.16f) else Nocturne.primary.copy(alpha = 0.12f))
+            .background(Nocturne.primary.copy(alpha = 0.12f))
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -426,33 +418,18 @@ fun RecordButton(
         Box(
             modifier = Modifier
                 .size(40.dp)
-                .background(if (isRecording) recordingRed else Nocturne.primary, CircleShape),
+                .background(Nocturne.primary, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                painter = painterResource(if (isRecording) R.drawable.ic_stop else R.drawable.ic_mic),
+                painter = painterResource(R.drawable.ic_mic),
                 contentDescription = null,
-                tint = if (isRecording) Color.White else Nocturne.onPrimaryFixed,
+                tint = Nocturne.onPrimaryFixed,
                 modifier = Modifier.size(22.dp),
             )
         }
         Spacer(Modifier.width(14.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = if (isRecording) "Stop recording" else "Record",
-                color = Nocturne.onSurface,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Medium,
-            )
-            if (isRecording) {
-                Text(elapsedMs.asClock(), color = recordingRed, fontSize = 14.sp)
-            }
-        }
-        if (isRecording) {
-            IconButton(onClick = onCancel) {
-                Icon(Icons.Default.Close, contentDescription = "Cancel recording", tint = Nocturne.onSurfaceVariant)
-            }
-        }
+        Text("Record", color = Nocturne.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Medium)
     }
 }
 

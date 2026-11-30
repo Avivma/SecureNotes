@@ -56,6 +56,8 @@ data class RecordingsUiState(
     /** Every note that has recordings (the Recordings tab). */
     val notesWithRecordings: List<NoteRecordings> = emptyList(),
     val isRecording: Boolean = false,
+    /** The running recording is paused: it is kept open and goes on in the same file. */
+    val isRecordingPaused: Boolean = false,
     /** Length of the running recording so far. */
     val recordingElapsedMs: Long = 0L,
     /** Id of the recording that is playing or paused, or `null`. */
@@ -95,6 +97,8 @@ sealed class RecordingsIntention {
     object StartQuickRecording : RecordingsIntention()
     /** Where the running quick recording will belong; `null` is no note. */
     data class ChooseQuickRecordingNote(val noteId: Int?) : RecordingsIntention()
+    /** Pauses the running recording; goes on if it is paused. */
+    object ToggleRecordingPause : RecordingsIntention()
     /** Stops and saves the running recording. */
     object StopRecording : RecordingsIntention()
     /** Stops the running recording and throws it away. */
@@ -171,6 +175,7 @@ class RecordingsViewModel @Inject constructor(
             RecordingsIntention.StartQuickRecording -> startRecording(noteId = null)
             is RecordingsIntention.ChooseQuickRecordingNote ->
                 _state.update { it.copy(quickRecordingNoteId = intention.noteId) }
+            RecordingsIntention.ToggleRecordingPause -> toggleRecordingPause()
             RecordingsIntention.StopRecording -> stopRecording()
             RecordingsIntention.DiscardRecording -> discardRecording()
             is RecordingsIntention.TogglePlay -> togglePlay(intention.recording)
@@ -241,12 +246,22 @@ class RecordingsViewModel @Inject constructor(
         _state.update {
             it.copy(
                 isRecording = true,
+                isRecordingPaused = false,
                 recordingElapsedMs = 0L,
                 isQuickRecording = noteId == null,
                 quickRecordingNoteId = null,
             )
         }
         tick { _state.update { it.copy(recordingElapsedMs = recorder.elapsedMs) } }
+    }
+
+    private fun toggleRecordingPause() {
+        if (!recorder.isRecording) return
+        val done = if (recorder.isPaused) recorder.resume() else recorder.pause()
+        if (!done) {
+            _event.tryEmit(RecordingsEvent.ShowMessage("Could not go on recording. Is the microphone in use?"))
+        }
+        _state.update { it.copy(isRecordingPaused = recorder.isPaused, recordingElapsedMs = recorder.elapsedMs) }
     }
 
     private fun stopRecording() {
@@ -256,7 +271,7 @@ class RecordingsViewModel @Inject constructor(
         ticker?.cancel()
         val placeInText = placeRecordingInText
         val durationMs = recorder.stop()
-        _state.update { it.copy(isRecording = false, recordingElapsedMs = 0L, isQuickRecording = false) }
+        _state.update { it.copy(isRecording = false, isRecordingPaused = false, recordingElapsedMs = 0L, isQuickRecording = false) }
         saveScope.launch {
             if (durationMs == null) {
                 repository.discard(file)
@@ -273,7 +288,7 @@ class RecordingsViewModel @Inject constructor(
         recordingFile = null
         ticker?.cancel()
         recorder.stop()
-        _state.update { it.copy(isRecording = false, recordingElapsedMs = 0L, isQuickRecording = false) }
+        _state.update { it.copy(isRecording = false, isRecordingPaused = false, recordingElapsedMs = 0L, isQuickRecording = false) }
         saveScope.launch { repository.discard(file) }
         _event.tryEmit(RecordingsEvent.ShowMessage("Recording discarded"))
     }
