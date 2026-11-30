@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -21,8 +22,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,7 +50,7 @@ private val recordingRed = Color(0xFFE5484D)
 /**
  * The window of a running recording, wherever it was started. It is open
  * exactly while the recording runs: Pause holds it and Resume goes on in the
- * same recording, Stop saves it, Cancel (and Back) throws it away.
+ * same recording, Stop saves it, the X in the corner (and Back) throws it away.
  *
  * A recording started inside a note belongs to that note: [fixedNoteTitle] is
  * its title, and it cannot be changed. A recording started from the Recordings
@@ -132,9 +133,29 @@ private fun ColumnScope.RecordingInProgress(
             fontWeight = FontWeight.Bold,
         )
         Spacer(Modifier.weight(1f))
-        Text(elapsedMs.asClock(), color = if (isPaused) Nocturne.onSurfaceVariant else recordingRed, fontSize = 20.sp)
+        // In the corner, away from Pause and Stop: it throws the recording away.
+        IconButton(
+            onClick = onCancel,
+            modifier = Modifier
+                .offset(x = 10.dp, y = (-10).dp)
+                .size(44.dp),
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_close_small),
+                contentDescription = "Discard recording",
+                tint = Nocturne.onSurfaceVariant,
+                modifier = Modifier.size(24.dp),
+            )
+        }
     }
-    Spacer(Modifier.height(20.dp))
+    Text(
+        elapsedMs.asClock(),
+        color = if (isPaused) Nocturne.onSurfaceVariant else recordingRed,
+        fontSize = 44.sp,
+        fontWeight = FontWeight.Medium,
+        modifier = Modifier.align(Alignment.CenterHorizontally),
+    )
+    Spacer(Modifier.height(12.dp))
     Text("Belongs to", color = Nocturne.outline, fontSize = 12.sp)
     Spacer(Modifier.height(6.dp))
     Row(
@@ -177,10 +198,6 @@ private fun ColumnScope.RecordingInProgress(
             onClick = onStop,
             modifier = Modifier.weight(1f),
         )
-    }
-    Spacer(Modifier.height(4.dp))
-    TextButton(onClick = onCancel, modifier = Modifier.align(Alignment.End)) {
-        Text("Cancel", color = Nocturne.onSurfaceVariant)
     }
 }
 
