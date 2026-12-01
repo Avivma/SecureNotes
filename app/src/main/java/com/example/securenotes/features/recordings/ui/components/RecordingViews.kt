@@ -10,14 +10,12 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -29,7 +27,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -53,13 +50,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -101,8 +99,8 @@ class RecordingActions(
  * - delete, which asks in a small window before it deletes;
  * - a bar that shows the place in the recording and can be dragged;
  * - the summary, on one line, once the user asked for one;
- * - once the recording was transcribed, a wide button that opens and closes
- *   "Summary" and "Full Message".
+ * - once the recording was transcribed, a round arrow at the end of that line;
+ *   it puts "Summary" and "Full Message" in the line's place, and back.
  *
  * Inside a note's text ([inline]) it has two sizes. Small is one line: play,
  * the bar, the length, delete, and the summary beneath. Normal is the whole
@@ -293,22 +291,16 @@ fun RecordingRow(
         }
 
         if (transcript != null) {
-            // One line that opens and closes the item: the summary (or how the message begins) and an arrow.
+            // Closed: one line (the summary, or how the message begins). Open: "Summary" and
+            // "Full Message" take that line's place. The round arrow stays at the top end.
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 44.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable(
-                        role = Role.Button,
-                        onClickLabel = if (isOpen) "Hide full message" else "Show full message",
-                    ) { setOpen(!isOpen) }
-                    .padding(start = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = if (isShownOpen) Alignment.Top else Alignment.CenterVertically,
             ) {
-                if (summary != null) {
-                    OneLineText(summary, Nocturne.onSurfaceVariant, Modifier.weight(1f))
+                if (isShownOpen) {
+                    OpenMessage(summary, transcript, Modifier.weight(1f))
+                } else if (summary != null) {
+                    OneLineText(summary, Nocturne.onSurfaceVariant, Modifier.weight(1f).padding(start = 4.dp))
                 } else {
                     Text(
                         text = transcript,
@@ -317,61 +309,69 @@ fun RecordingRow(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         style = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = 4.dp),
                     )
                 }
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .background(Nocturne.surfaceContainerHighest, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        if (isOpen) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                        contentDescription = null,
-                        tint = Nocturne.primary,
-                        modifier = Modifier.size(20.dp),
-                    )
+                val turn by animateFloatAsState(if (isShownOpen) 180f else 0f, label = "arrow")
+                IconButton(onClick = { setOpen(!isOpen) }, modifier = Modifier.size(44.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .background(Nocturne.surfaceContainerHighest, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Default.KeyboardArrowDown,
+                            contentDescription = if (isShownOpen) "Hide full message" else "Show full message",
+                            tint = Nocturne.primary,
+                            modifier = Modifier
+                                .size(20.dp)
+                                .rotate(turn),
+                        )
+                    }
                 }
             }
         } else if (summary != null) {
             OneLineText(summary, Nocturne.onSurfaceVariant, Modifier.padding(horizontal = 4.dp))
         }
+    }
+}
 
-        if (isShownOpen) {
-            // Open: "Summary" and its line, a divider, "Full Message" and the whole transcript.
-            Column(
-                modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                if (summary != null) {
-                    Column {
-                        SectionTitle("Summary")
-                        OneLineText(summary, Nocturne.onSurface, Modifier.padding(top = 4.dp))
-                    }
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(1.dp)
-                            .background(Nocturne.outlineVariant),
-                    )
-                }
-                Column {
-                    SectionTitle("Full Message")
-                    SelectionContainer {
-                        Text(
-                            text = transcript.orEmpty(),
-                            color = Nocturne.onSurface,
-                            fontSize = 15.sp,
-                            lineHeight = 22.sp,
-                            // Hebrew text starts from the right, English from the left.
-                            style = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 4.dp),
-                        )
-                    }
-                }
+/** The open message: "Summary" and its line, a divider, "Full Message" and the whole transcript. */
+@Composable
+private fun OpenMessage(summary: String?, transcript: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.padding(start = 4.dp, top = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (summary != null) {
+            Column {
+                SectionTitle("Summary")
+                OneLineText(summary, Nocturne.onSurface, Modifier.padding(top = 4.dp))
+            }
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(Nocturne.outlineVariant),
+            )
+        }
+        Column {
+            SectionTitle("Full Message")
+            SelectionContainer {
+                Text(
+                    text = transcript,
+                    color = Nocturne.onSurface,
+                    fontSize = 15.sp,
+                    lineHeight = 22.sp,
+                    // Hebrew text starts from the right, English from the left.
+                    style = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp),
+                )
             }
         }
     }

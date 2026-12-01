@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import android.view.inputmethod.InputMethodManager
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
@@ -74,6 +76,8 @@ fun NoteEditorSection(
     recordingItem: @Composable (uuid: String) -> Unit = {},
     /** The line of that recording has to be this tall, in pixels. */
     onRecordingItemHeight: (uuid: String, heightPx: Int) -> Unit = { _, _ -> },
+    /** A note that is being made now: the cursor starts in the title and the keyboard comes up. */
+    isNewNote: Boolean = false,
 ) {
     val titleFromVm by viewData.title.observeAsState("")
     // The views below are made once; they reach what is current through these.
@@ -93,6 +97,19 @@ fun NoteEditorSection(
             view.setSelection(cursorAfterChange(oldText, titleFromVm))
             suppressTitleUpdate = false
         }
+    }
+
+    // Once each time a new note is opened.
+    var isTitleFocusAsked by remember { mutableStateOf(false) }
+    LaunchedEffect(isNewNote, titleViewRef.value) {
+        val view = titleViewRef.value ?: return@LaunchedEffect
+        if (!isNewNote || isTitleFocusAsked) return@LaunchedEffect
+        // After the screen has slid in; the keyboard is not given to a view that is not shown yet.
+        delay(200)
+        view.requestFocus()
+        view.context.getSystemService(InputMethodManager::class.java)
+            ?.showSoftInput(view, InputMethodManager.SHOW_IMPLICIT)
+        isTitleFocusAsked = true
     }
 
     Column(modifier = modifier) {

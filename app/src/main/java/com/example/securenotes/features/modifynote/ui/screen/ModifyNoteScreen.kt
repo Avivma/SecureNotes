@@ -337,6 +337,7 @@ fun ModifyNoteScreen(
     DisplayModifyNoteScreen(
         viewData = viewModel.data,
         state = state,
+        isNewNote = noteId == Consts.NO_ID,
         showMenu = showMenu,
         onMenuDismissed = { showMenu = false },
         searchMatchText = searchMatchText,
@@ -524,6 +525,7 @@ private fun DisplayModifyNoteScreen(
     actions: ModifyNoteActions,
     recordingItem: @Composable (uuid: String) -> Unit = {},
     onRecordingItemHeight: (uuid: String, heightPx: Int) -> Unit = { _, _ -> },
+    isNewNote: Boolean = false,
 ) {
     val isSaveEnabled by viewData.isSaveEnabled.observeAsState(false)
     val canUndo by viewData.canUndo.observeAsState(false)
@@ -684,6 +686,7 @@ private fun DisplayModifyNoteScreen(
             onContentEditTextReady = actions.onContentEditTextReady,
             recordingItem = recordingItem,
             onRecordingItemHeight = onRecordingItemHeight,
+            isNewNote = isNewNote,
         )
 
         // Formatting UI — shown only while the content editor has focus. It sits
