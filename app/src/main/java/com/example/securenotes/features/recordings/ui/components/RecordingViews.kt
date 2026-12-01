@@ -1,5 +1,14 @@
 package com.example.securenotes.features.recordings.ui.components
 
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -55,6 +64,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.securenotes.R
+import com.example.securenotes.features.recordings.domain.InlineState
 import com.example.securenotes.features.recordings.domain.Recording
 import com.example.securenotes.features.recordings.ui.RecordingPlayback
 import com.example.securenotes.features.transcript.domain.AiTaskKind
@@ -88,14 +98,20 @@ class RecordingActions(
  * - play, which is pause while it plays, and next to it stop once it was started;
  * - the date and the time it was made;
  * - the AI menu (summary, transcribe), a spinner while the AI works;
- * - delete, which asks inside the item before it deletes;
+ * - delete, which asks in a small window before it deletes;
  * - a bar that shows the place in the recording and can be dragged;
  * - the summary, on one line, once the user asked for one;
  * - once the recording was transcribed, a wide button that opens and closes
  *   "Summary" and "Full Message".
  *
+ * Inside a note's text ([inline]) it has two sizes. Small is one line: play,
+ * the bar, the length, delete, and the summary beneath. Normal is the whole
+ * item. A button with two slanted arrows, at the end of the top row, goes from
+ * one to the other; the arrow on the summary line still opens the message.
+ *
  * @param playback how this recording stands in the player; `null` when it is not loaded there.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun RecordingRow(
     recording: Recording,
@@ -106,8 +122,32 @@ fun RecordingRow(
     texts: RecordingTexts? = null,
     /** The AI work running on this recording, or `null`. */
     aiTask: AiTaskKind? = null,
+    /** It was just made: it is brought into view and lit up for a moment, then [onNewShown] is called. */
+    isNew: Boolean = false,
+    onNewShown: () -> Unit = {},
+    /** Inside a note's text: its size and whether its message is open, which are remembered. */
+    inline: InlineControls? = null,
 ) {
-    var isOpen by rememberSaveable(recording.id) { mutableStateOf(false) }
+    val shape = RoundedCornerShape(16.dp)
+    val glow = remember { Animatable(0f) }
+    val bringIntoView = remember { BringIntoViewRequester() }
+    val currentOnNewShown by rememberUpdatedState(onNewShown)
+    LaunchedEffect(isNew) {
+        if (!isNew) return@LaunchedEffect
+        // After the list placed it; nothing moves if it is already in view.
+        delay(150)
+        bringIntoView.bringIntoView()
+        glow.animateTo(1f, tween(350))
+        delay(700)
+        glow.animateTo(0f, tween(900))
+        currentOnNewShown()
+    }
+    // In a list the item only remembers it while the screen lives; inside a note it is kept with the recording.
+    var isOpenHere by rememberSaveable(recording.id) { mutableStateOf(false) }
+    val isOpen = inline?.state?.isMessageOpen ?: isOpenHere
+    val setOpen: (Boolean) -> Unit = { open ->
+        if (inline != null) inline.onChange(inline.state.copy(isMessageOpen = open)) else isOpenHere = open
+    }
     var isAiMenuOpen by remember { mutableStateOf(false) }
     var isAskingToDelete by remember(recording.id) { mutableStateOf(false) }
     val transcript = texts?.transcript
@@ -115,11 +155,38 @@ fun RecordingRow(
     val isShownOpen = transcript != null && isOpen
     val isPlaying = playback != null && !playback.isPaused
 
+    if (isAskingToDelete) {
+        DeleteRecordingDialog(
+            onConfirm = {
+                isAskingToDelete = false
+                actions.onDelete()
+            },
+            onDismiss = { isAskingToDelete = false },
+        )
+    }
+
+    if (inline != null && inline.state.isSmall) {
+        SmallRecording(
+            recording = recording,
+            playback = playback,
+            actions = actions,
+            summary = summary,
+            background = background,
+            onAskToDelete = { isAskingToDelete = true },
+            onMakeNormal = { inline.onChange(inline.state.copy(isSmall = false)) },
+            modifier = modifier,
+        )
+        return
+    }
+
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .bringIntoViewRequester(bringIntoView)
+            .clip(shape)
             .background(background)
+            .background(Nocturne.primary.copy(alpha = 0.14f * glow.value))
+            .border(2.dp, Nocturne.primary.copy(alpha = glow.value), shape)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -191,7 +258,7 @@ fun RecordingRow(
                         close,
                         onClick = {
                             // The transcript that was asked for is shown as soon as it arrives.
-                            isOpen = true
+                            setOpen(true)
                             actions.onTranscribe()
                         },
                     )
@@ -199,6 +266,19 @@ fun RecordingRow(
             }
             IconButton(onClick = { isAskingToDelete = true }, modifier = Modifier.size(BUTTON)) {
                 Icon(Icons.Default.Delete, contentDescription = "Delete recording", tint = Nocturne.outline)
+            }
+            if (inline != null) {
+                IconButton(
+                    onClick = { inline.onChange(inline.state.copy(isSmall = true)) },
+                    modifier = Modifier.size(BUTTON),
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_size_smaller),
+                        contentDescription = "Make the recording small",
+                        tint = Nocturne.primary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
         }
 
@@ -212,16 +292,6 @@ fun RecordingRow(
             Text(working, color = Nocturne.onSurfaceVariant, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 4.dp))
         }
 
-        if (isAskingToDelete) {
-            DeleteQuestion(
-                onCancel = { isAskingToDelete = false },
-                onDelete = {
-                    isAskingToDelete = false
-                    actions.onDelete()
-                },
-            )
-        }
-
         if (transcript != null) {
             // One line that opens and closes the item: the summary (or how the message begins) and an arrow.
             Row(
@@ -232,7 +302,7 @@ fun RecordingRow(
                     .clickable(
                         role = Role.Button,
                         onClickLabel = if (isOpen) "Hide full message" else "Show full message",
-                    ) { isOpen = !isOpen }
+                    ) { setOpen(!isOpen) }
                     .padding(start = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -307,6 +377,105 @@ fun RecordingRow(
     }
 }
 
+/** The size of a recording inside a note's text and whether its message is open, and how to change them. */
+class InlineControls(val state: InlineState, val onChange: (InlineState) -> Unit)
+
+/**
+ * The small form of a recording inside a note's text: one line with play
+ * (pause while it plays), the bar, the length, delete, and the button that
+ * makes it normal; the summary beneath, if there is one.
+ */
+@Composable
+private fun SmallRecording(
+    recording: Recording,
+    playback: RecordingPlayback?,
+    actions: RecordingActions,
+    summary: String?,
+    background: Color,
+    onAskToDelete: () -> Unit,
+    onMakeNormal: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isPlaying = playback != null && !playback.isPaused
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(background)
+            .padding(start = 6.dp, end = 4.dp, top = 6.dp, bottom = if (summary != null) 10.dp else 6.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(
+                onClick = actions.onTogglePlay,
+                modifier = Modifier.size(44.dp),
+                colors = IconButtonDefaults.iconButtonColors(
+                    containerColor = Nocturne.primary,
+                    contentColor = Nocturne.onPrimaryFixed,
+                ),
+            ) {
+                if (isPlaying) {
+                    Icon(painterResource(R.drawable.ic_pause), contentDescription = "Pause")
+                } else {
+                    Icon(Icons.Default.PlayArrow, contentDescription = "Play")
+                }
+            }
+            PlaceSlider(
+                durationMs = recording.durationMs,
+                positionMs = playback?.positionMs ?: 0L,
+                onSeek = actions.onSeek,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 4.dp),
+            )
+            Text(recording.durationMs.asClock(), color = Nocturne.onSurfaceVariant, fontSize = 12.sp)
+            IconButton(onClick = onAskToDelete, modifier = Modifier.size(BUTTON)) {
+                Icon(Icons.Default.Delete, contentDescription = "Delete recording", tint = Nocturne.outline)
+            }
+            IconButton(onClick = onMakeNormal, modifier = Modifier.size(BUTTON)) {
+                Icon(
+                    painterResource(R.drawable.ic_size_larger),
+                    contentDescription = "Make the recording larger",
+                    tint = Nocturne.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+        if (summary != null) {
+            OneLineText(summary, Nocturne.onSurfaceVariant, Modifier.padding(horizontal = 10.dp))
+        }
+    }
+}
+
+/** The bar alone: it follows the finger while dragged; the jump is made when the finger lets go. */
+@Composable
+private fun PlaceSlider(
+    durationMs: Long,
+    positionMs: Long,
+    onSeek: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var dragged by remember { mutableStateOf<Float?>(null) }
+    val length = durationMs.coerceAtLeast(1L).toFloat()
+    val shown = dragged ?: positionMs.toFloat().coerceIn(0f, length)
+    Slider(
+        value = shown,
+        onValueChange = { dragged = it },
+        onValueChangeFinished = {
+            dragged?.let { onSeek(it.toLong()) }
+            dragged = null
+        },
+        valueRange = 0f..length,
+        colors = SliderDefaults.colors(
+            thumbColor = Nocturne.onSurface,
+            activeTrackColor = Nocturne.tertiary,
+            inactiveTrackColor = Nocturne.outlineVariant,
+        ),
+        modifier = modifier
+            .height(32.dp)
+            .semantics { contentDescription = "Place in the recording" },
+    )
+}
+
 /**
  * The place in the recording: the time so far, a bar that can be dragged, the
  * whole length. While it is dragged the bar follows the finger; the jump is
@@ -347,23 +516,6 @@ private fun PlaceBar(durationMs: Long, positionMs: Long, onSeek: (Long) -> Unit)
             textAlign = TextAlign.End,
             modifier = Modifier.width(34.dp),
         )
-    }
-}
-
-/** Asked inside the item, in place of a window over the screen. A deleted recording cannot be brought back. */
-@Composable
-private fun DeleteQuestion(onCancel: () -> Unit, onDelete: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(Nocturne.surfaceContainerHighest)
-            .padding(start = 14.dp, end = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text("Delete this recording?", color = Nocturne.onSurface, fontSize = 14.sp, modifier = Modifier.weight(1f))
-        TextButton(onClick = onCancel) { Text("Cancel", color = Nocturne.primary) }
-        TextButton(onClick = onDelete) { Text("Delete", color = Nocturne.error) }
     }
 }
 
@@ -421,43 +573,13 @@ private val BUTTON = 40.dp
 /** For previews. */
 val noRecordingActions = RecordingActions({}, {}, {}, {}, {}, {})
 
-/** The wide button that starts a recording. While it runs, [RecordingDialog] is shown. */
-@Composable
-fun RecordButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(Nocturne.primary.copy(alpha = 0.12f))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .background(Nocturne.primary, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_mic),
-                contentDescription = null,
-                tint = Nocturne.onPrimaryFixed,
-                modifier = Modifier.size(22.dp),
-            )
-        }
-        Spacer(Modifier.width(14.dp))
-        Text("Record", color = Nocturne.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-    }
-}
-
 /** Asks before a recording is deleted; it cannot be undone. */
 @Composable
 fun DeleteRecordingDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Nocturne.surfaceContainerHigh,
-        title = { Text("Delete recording?", color = Nocturne.onSurface) },
+        title = { Text("Delete this recording?", color = Nocturne.onSurface) },
         text = { Text("It cannot be brought back.", color = Nocturne.onSurfaceVariant) },
         confirmButton = {
             TextButton(onClick = onConfirm) { Text("Delete", color = Nocturne.error) }

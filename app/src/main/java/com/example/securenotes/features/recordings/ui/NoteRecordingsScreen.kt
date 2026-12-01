@@ -1,5 +1,11 @@
 package com.example.securenotes.features.recordings.ui
 
+import com.example.securenotes.R
+import androidx.compose.ui.res.painterResource
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.rememberLazyListState
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
@@ -50,7 +56,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.securenotes.features.recordings.domain.Recording
 import com.example.securenotes.features.recordings.ui.components.RecordingActions
-import com.example.securenotes.features.recordings.ui.components.RecordButton
 import com.example.securenotes.features.recordings.ui.components.RecordingDialog
 import com.example.securenotes.features.recordings.ui.components.RecordingRow
 import com.example.securenotes.features.recordings.ui.components.noRecordingActions
@@ -143,6 +148,7 @@ fun NoteRecordingsScreen(
         onBack = goBack,
         onRecordClick = { startOrAskForMicrophone() },
         actionsOf = actionsOf,
+        onNewShown = { viewModel.action(RecordingsIntention.NewRecordingShown) },
     )
 
     if (state.isRecording) {
@@ -152,7 +158,6 @@ fun NoteRecordingsScreen(
             onTogglePause = { viewModel.action(RecordingsIntention.ToggleRecordingPause) },
             onStop = { viewModel.action(RecordingsIntention.StopRecording) },
             onCancel = { viewModel.action(RecordingsIntention.DiscardRecording) },
-            fixedNoteTitle = state.noteTitle,
         )
     }
 }
@@ -163,7 +168,17 @@ private fun NoteRecordingsContent(
     onBack: () -> Unit,
     onRecordClick: () -> Unit,
     actionsOf: (Recording) -> RecordingActions,
+    onNewShown: () -> Unit = {},
 ) {
+    // The list goes to a recording that was just made, unless it is in view; it then lights up (RecordingRow).
+    val listState = rememberLazyListState()
+    val newIndex = state.recordings.indexOfFirst { it.uuid.isNotEmpty() && it.uuid == state.newRecordingUuid }
+    LaunchedEffect(state.newRecordingUuid, newIndex) {
+        if (newIndex < 0) return@LaunchedEffect
+        if (listState.layoutInfo.visibleItemsInfo.none { it.index == newIndex }) {
+            listState.animateScrollToItem(newIndex)
+        }
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -201,8 +216,10 @@ private fun NoteRecordingsContent(
                 )
             }
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+                // Room at the bottom, so the microphone button does not cover the last recording.
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 88.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(state.recordings, key = { it.id }) { recording ->
@@ -212,13 +229,24 @@ private fun NoteRecordingsContent(
                         actions = actionsOf(recording),
                         texts = state.texts[recording.id],
                         aiTask = state.aiTasks[recording.id],
+                        isNew = recording.uuid.isNotEmpty() && recording.uuid == state.newRecordingUuid,
+                        onNewShown = onNewShown,
                     )
                 }
             }
-        }
-
-        Column(modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
-            RecordButton(onClick = onRecordClick)
+            // The same round button as "+" on the home screen.
+            FloatingActionButton(
+                onClick = onRecordClick,
+                shape = CircleShape,
+                containerColor = Nocturne.inversePrimary,
+                contentColor = Nocturne.onSurface,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(16.dp)
+                    .size(56.dp),
+            ) {
+                Icon(painterResource(R.drawable.ic_mic), contentDescription = "Record")
+            }
         }
     }
 }

@@ -9,6 +9,7 @@ import com.example.securenotes.features.recordings.domain.DeleteRecordingUseCase
 import com.example.securenotes.features.recordings.domain.NoteRecordings
 import com.example.securenotes.features.recordings.domain.ObserveRecordingsByNoteUseCase
 import com.example.securenotes.features.recordings.domain.ObserveRecordingsUseCase
+import com.example.securenotes.features.recordings.domain.InlineState
 import com.example.securenotes.features.recordings.domain.Recording
 import com.example.securenotes.features.recordings.domain.RecordingRepository
 import com.example.securenotes.features.transcript.domain.AiTaskKind
@@ -55,6 +56,13 @@ data class RecordingsUiState(
     val noteTitle: String = "",
     /** Every note that has recordings (the Recordings tab). */
     val notesWithRecordings: List<NoteRecordings> = emptyList(),
+    /**
+     * The recording that was just made in a recordings screen, by uuid: the
+     * screen scrolls to it and lights it up for a moment, then tells so with
+     * [RecordingsIntention.NewRecordingShown]. Not set for a recording made for
+     * a note's text.
+     */
+    val newRecordingUuid: String? = null,
     val isRecording: Boolean = false,
     /** The running recording is paused: it is kept open and goes on in the same file. */
     val isRecordingPaused: Boolean = false,
@@ -99,6 +107,8 @@ sealed class RecordingsIntention {
     data class ChooseQuickRecordingNote(val noteId: Int?) : RecordingsIntention()
     /** Pauses the running recording; goes on if it is paused. */
     object ToggleRecordingPause : RecordingsIntention()
+    /** The screen showed the new recording ([RecordingsUiState.newRecordingUuid]). */
+    object NewRecordingShown : RecordingsIntention()
     /** Stops and saves the running recording. */
     object StopRecording : RecordingsIntention()
     /** Stops the running recording and throws it away. */
@@ -110,6 +120,8 @@ sealed class RecordingsIntention {
     /** Jumps to a place in the recording. One that is not playing is made ready there, paused. */
     data class Seek(val recording: Recording, val positionMs: Long) : RecordingsIntention()
     data class Delete(val recording: Recording) : RecordingsIntention()
+    /** How the recording is shown inside a note's text. It is remembered. */
+    data class SetInlineState(val recording: Recording, val state: InlineState) : RecordingsIntention()
     /** Turns the recording into text, word for word. */
     data class Transcribe(val recording: Recording) : RecordingsIntention()
     /** Writes one very short sentence about the recording. */
@@ -176,12 +188,16 @@ class RecordingsViewModel @Inject constructor(
             is RecordingsIntention.ChooseQuickRecordingNote ->
                 _state.update { it.copy(quickRecordingNoteId = intention.noteId) }
             RecordingsIntention.ToggleRecordingPause -> toggleRecordingPause()
+            RecordingsIntention.NewRecordingShown -> _state.update { it.copy(newRecordingUuid = null) }
             RecordingsIntention.StopRecording -> stopRecording()
             RecordingsIntention.DiscardRecording -> discardRecording()
             is RecordingsIntention.TogglePlay -> togglePlay(intention.recording)
             RecordingsIntention.StopPlaying -> stopPlaying()
             is RecordingsIntention.Seek -> seek(intention.recording, intention.positionMs)
             is RecordingsIntention.Delete -> delete(intention.recording)
+            is RecordingsIntention.SetInlineState -> viewModelScope.launch(ioDispatcher) {
+                repository.setInlineState(intention.recording.id, intention.state)
+            }
             is RecordingsIntention.Transcribe -> startAi(intention.recording, AiTaskKind.TRANSCRIBE)
             is RecordingsIntention.Summarize -> startAi(intention.recording, AiTaskKind.SUMMARIZE)
             RecordingsIntention.StopEverything -> {
@@ -278,7 +294,11 @@ class RecordingsViewModel @Inject constructor(
                 _event.emit(RecordingsEvent.ShowMessage("The recording was too short"))
             } else {
                 val uuid = repository.add(noteId ?: Recording.NO_NOTE, file, durationMs)
-                if (placeInText) _event.emit(RecordingsEvent.PlaceInText(uuid))
+                if (placeInText) {
+                    _event.emit(RecordingsEvent.PlaceInText(uuid))
+                } else {
+                    _state.update { it.copy(newRecordingUuid = uuid) }
+                }
             }
         }
     }

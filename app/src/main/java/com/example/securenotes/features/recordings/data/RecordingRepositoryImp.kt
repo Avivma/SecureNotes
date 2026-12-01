@@ -1,6 +1,7 @@
 package com.example.securenotes.features.recordings.data
 
 import com.example.securenotes.core.utils.L
+import com.example.securenotes.features.recordings.domain.InlineState
 import com.example.securenotes.features.recordings.domain.Recording
 import com.example.securenotes.features.recordings.domain.RecordingRepository
 import com.example.securenotes.shared.data.db.RecordingDao
@@ -36,6 +37,9 @@ class RecordingRepositoryImp @Inject constructor(
 
     override suspend fun get(recordingId: Int): Recording? = dao.get(recordingId)?.toDomain()
 
+    override suspend fun setInlineState(recordingId: Int, state: InlineState) =
+        dao.setInlineState(recordingId, state.toInt())
+
     override fun discard(file: File) {
         file.delete()
     }
@@ -63,6 +67,7 @@ class RecordingRepositoryImp @Inject constructor(
                     fileName = copy.name,
                     durationMs = original.durationMs,
                     createdAt = original.createdAt,
+                    inlineState = original.inlineState,
                 )
                 dao.insert(copied)
                 copyUuidByOriginal[original.uuid] = copied.uuid
@@ -77,7 +82,7 @@ class RecordingRepositoryImp @Inject constructor(
 
     private fun fileOf(recording: RecordingEntity) = files.fileNamed(recording.fileName)
 
-    private fun RecordingEntity.toDomain() = Recording(id, noteId, fileOf(this), durationMs, createdAt, uuid)
+    private fun RecordingEntity.toDomain() = Recording(id, noteId, fileOf(this), durationMs, createdAt, uuid, InlineState.fromInt(inlineState))
 
     private companion object {
         const val TAG = "RecordingRepositoryImp"

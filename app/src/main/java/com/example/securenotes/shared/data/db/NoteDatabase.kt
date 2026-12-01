@@ -6,7 +6,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import java.util.UUID
 
-@Database(entities = [NoteEntity::class, DeletedNoteEntity::class, RecordingEntity::class, ReminderEntity::class, TranscriptEntity::class, RecordingSummaryEntity::class], version = 10, exportSchema = false)
+@Database(entities = [NoteEntity::class, DeletedNoteEntity::class, RecordingEntity::class, ReminderEntity::class, TranscriptEntity::class, RecordingSummaryEntity::class], version = 11, exportSchema = false)
 abstract class NoteDatabase : RoomDatabase() {
     abstract fun noteDao(): NoteDao
     abstract fun backupDao(): BackupDao
@@ -159,9 +159,16 @@ abstract class NoteDatabase : RoomDatabase() {
             }
         }
 
+        /** How each recording is shown inside a note's text; every one starts small. */
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE recordings ADD COLUMN inlineState INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         val ALL_MIGRATIONS = arrayOf(
             MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8,
-            MIGRATION_8_9, MIGRATION_9_10,
+            MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11,
         )
     }
 }

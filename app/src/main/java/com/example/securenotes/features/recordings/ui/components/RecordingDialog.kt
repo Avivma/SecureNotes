@@ -52,10 +52,10 @@ private val recordingRed = Color(0xFFE5484D)
  * exactly while the recording runs: Pause holds it and Resume goes on in the
  * same recording, Stop saves it, the X in the corner (and Back) throws it away.
  *
- * A recording started inside a note belongs to that note: [fixedNoteTitle] is
- * its title, and it cannot be changed. A recording started from the Recordings
- * tab leaves [fixedNoteTitle] `null`: "Belongs to" then picks its note among
- * [notes]; left alone, it belongs to no note.
+ * A recording started inside a note belongs to that note, and the user knows
+ * it: nothing is said about it. A recording started from the Recordings tab
+ * passes [onChooseNote]: "Belongs to" then picks its note among [notes]; left
+ * alone, it belongs to no note.
  */
 @Composable
 fun RecordingDialog(
@@ -64,11 +64,11 @@ fun RecordingDialog(
     onTogglePause: () -> Unit,
     onStop: () -> Unit,
     onCancel: () -> Unit,
-    fixedNoteTitle: String? = null,
     notes: List<NoteChoice> = emptyList(),
     /** `null` is no note. */
     chosenNoteId: Int? = null,
-    onChooseNote: (Int?) -> Unit = {},
+    /** `null`: the note is not picked here. */
+    onChooseNote: ((Int?) -> Unit)? = null,
 ) {
     var isPickingNote by remember { mutableStateOf(false) }
     Dialog(
@@ -82,7 +82,7 @@ fun RecordingDialog(
                 .background(Nocturne.surfaceContainerHigh)
                 .padding(20.dp),
         ) {
-            if (isPickingNote) {
+            if (isPickingNote && onChooseNote != null) {
                 NotePicker(
                     notes = notes,
                     chosenNoteId = chosenNoteId,
@@ -96,10 +96,9 @@ fun RecordingDialog(
                     elapsedMs = elapsedMs,
                     isPaused = isPaused,
                     onTogglePause = onTogglePause,
-                    noteTitle = (fixedNoteTitle ?: notes.firstOrNull { it.id == chosenNoteId }?.title)
-                        ?.ifBlank { "(untitled)" }
+                    noteTitle = notes.firstOrNull { it.id == chosenNoteId }?.title?.ifBlank { "(untitled)" }
                         ?: NO_NOTE_LABEL,
-                    onPickNote = if (fixedNoteTitle == null) ({ isPickingNote = true }) else null,
+                    onPickNote = if (onChooseNote != null) ({ isPickingNote = true }) else null,
                     onStop = onStop,
                     onCancel = onCancel,
                 )
@@ -114,7 +113,7 @@ private fun ColumnScope.RecordingInProgress(
     isPaused: Boolean,
     onTogglePause: () -> Unit,
     noteTitle: String,
-    /** `null`: the note cannot be changed. */
+    /** `null`: the note is not picked here, and not shown. */
     onPickNote: (() -> Unit)?,
     onStop: () -> Unit,
     onCancel: () -> Unit,
@@ -155,30 +154,29 @@ private fun ColumnScope.RecordingInProgress(
         fontWeight = FontWeight.Medium,
         modifier = Modifier.align(Alignment.CenterHorizontally),
     )
-    Spacer(Modifier.height(12.dp))
-    Text("Belongs to", color = Nocturne.outline, fontSize = 12.sp)
-    Spacer(Modifier.height(6.dp))
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(Nocturne.surfaceContainer)
-            .then(
-                if (onPickNote != null) Modifier.clickable(onClickLabel = "Choose the note", onClick = onPickNote)
-                else Modifier,
+    if (onPickNote != null) {
+        Spacer(Modifier.height(12.dp))
+        Text("Belongs to", color = Nocturne.outline, fontSize = 12.sp)
+        Spacer(Modifier.height(6.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(Nocturne.surfaceContainer)
+                .clickable(onClickLabel = "Choose the note", onClick = onPickNote)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                noteTitle,
+                color = Nocturne.onSurface,
+                fontSize = 16.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
             )
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            noteTitle,
-            color = Nocturne.onSurface,
-            fontSize = 16.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        if (onPickNote != null) Text("Change", color = Nocturne.primary, fontSize = 13.sp)
+            Text("Change", color = Nocturne.primary, fontSize = 13.sp)
+        }
     }
     Spacer(Modifier.height(20.dp))
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -275,6 +273,7 @@ private fun RecordingDialogPreview() {
         elapsedMs = 42_000,
         isPaused = false, onTogglePause = {}, onStop = {}, onCancel = {},
         notes = listOf(NoteChoice(1, "Meeting with the architect"), NoteChoice(2, "Shopping")),
+        onChooseNote = {},
     )
 }
 
@@ -283,6 +282,5 @@ private fun RecordingDialogPreview() {
 private fun RecordingDialogInANotePreview() {
     RecordingDialog(
         elapsedMs = 42_000, isPaused = true, onTogglePause = {}, onStop = {}, onCancel = {},
-        fixedNoteTitle = "Meeting with the architect",
     )
 }

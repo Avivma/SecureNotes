@@ -87,6 +87,7 @@ import com.example.securenotes.features.recordings.ui.RecordingsEvent
 import com.example.securenotes.features.recordings.ui.RecordingsIntention
 import com.example.securenotes.features.recordings.ui.RecordingsViewModel
 import com.example.securenotes.features.recordings.ui.components.DeleteRecordingDialog
+import com.example.securenotes.features.recordings.ui.components.InlineControls
 import com.example.securenotes.features.recordings.ui.components.RecordingActions
 import com.example.securenotes.features.recordings.ui.components.RecordingDialog
 import com.example.securenotes.features.recordings.ui.components.RecordingRow
@@ -185,6 +186,10 @@ fun ModifyNoteScreen(
                 background = Nocturne.surfaceContainerHigh,
                 texts = recordingsState.texts[recording.id],
                 aiTask = recordingsState.aiTasks[recording.id],
+                inline = InlineControls(
+                    state = recording.inlineState,
+                    onChange = { recordingsViewModel.action(RecordingsIntention.SetInlineState(recording, it)) },
+                ),
             )
         }
     }
@@ -463,14 +468,12 @@ fun ModifyNoteScreen(
 
     // The same window as in the recordings screens. Stop places the recording in the text; Cancel and Back throw it away.
     if (recordingsState.isRecording) {
-        val noteTitle by viewModel.data.title.observeAsState("")
         RecordingDialog(
             elapsedMs = recordingsState.recordingElapsedMs,
             isPaused = recordingsState.isRecordingPaused,
             onTogglePause = { recordingsViewModel.action(RecordingsIntention.ToggleRecordingPause) },
             onStop = { recordingsViewModel.action(RecordingsIntention.StopRecording) },
             onCancel = { recordingsViewModel.action(RecordingsIntention.DiscardRecording) },
-            fixedNoteTitle = noteTitle,
         )
     }
 

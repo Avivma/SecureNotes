@@ -49,7 +49,6 @@ import com.example.securenotes.features.recordings.domain.NoteRecordings
 import com.example.securenotes.features.recordings.domain.Recording
 import com.example.securenotes.features.recordings.ui.components.NO_NOTE_LABEL
 import com.example.securenotes.features.recordings.ui.components.RecordingActions
-import com.example.securenotes.features.recordings.ui.components.RecordButton
 import com.example.securenotes.features.recordings.ui.components.RecordingDialog
 import com.example.securenotes.features.recordings.ui.components.RecordingRow
 import com.example.securenotes.features.recordings.ui.components.noRecordingActions
@@ -63,12 +62,15 @@ import java.io.File
 /**
  * The Recordings tab: every note that has voice recordings, with them, and
  * the recordings that belong to no note. A recording can be played and deleted
- * here; a tap on a note's frame opens the note. "Record" at the bottom makes a recording and lets the user pick the
+ * here; a tap on a note's frame opens the note. The home screen's microphone
+ * button ([isRecordRequested]) makes a recording and lets the user pick the
  * note it belongs to while it runs.
- * New recordings are made inside a note.
  */
 @Composable
 fun AllRecordingsScreen(
+    /** The home screen's microphone button was tapped; [onRecordHandled] takes the request back. */
+    isRecordRequested: Boolean = false,
+    onRecordHandled: () -> Unit = {},
     viewModel: RecordingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -115,30 +117,27 @@ fun AllRecordingsScreen(
         }
     }
 
+    LaunchedEffect(isRecordRequested) {
+        if (!isRecordRequested) return@LaunchedEffect
+        onRecordHandled()
+        val isGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        if (isGranted) {
+            viewModel.action(RecordingsIntention.StartQuickRecording)
+        } else {
+            askForMicrophone.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
     if (state.isLoading) {
         CircularLoader()
     } else {
-        Column(modifier = Modifier.fillMaxSize()) {
-            Box(modifier = Modifier.weight(1f)) {
-                AllRecordingsList(
-                    state = state,
-                    onOpenNote = { navigationViewModel.navigateTo(Navigation.ToModifyNote(it)) },
-                    actionsOf = actionsOf,
-                )
-            }
-            RecordButton(
-                onClick = {
-                    val isGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
-                        PackageManager.PERMISSION_GRANTED
-                    if (isGranted) {
-                        viewModel.action(RecordingsIntention.StartQuickRecording)
-                    } else {
-                        askForMicrophone.launch(Manifest.permission.RECORD_AUDIO)
-                    }
-                },
-                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp),
-            )
-        }
+        AllRecordingsList(
+            state = state,
+            onOpenNote = { navigationViewModel.navigateTo(Navigation.ToModifyNote(it)) },
+            actionsOf = actionsOf,
+            onNewShown = { viewModel.action(RecordingsIntention.NewRecordingShown) },
+        )
     }
 
     if (state.isQuickRecording) {
@@ -160,29 +159,35 @@ private fun AllRecordingsList(
     state: RecordingsUiState,
     onOpenNote: (noteId: Int) -> Unit,
     actionsOf: (Recording) -> RecordingActions,
+    onNewShown: () -> Unit = {},
 ) {
     if (state.notesWithRecordings.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(
-                "No recordings yet. Tap Record, or open a note and tap the microphone.",
+                "No recordings yet. Tap the microphone here, or inside a note.",
                 color = Nocturne.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 32.dp),
             )
         }
         return
     }
-    // A recording that was just made is at the top: the list goes there so it is seen.
+    // The list goes to the note of a recording that was just made, unless it is in view;
+    // the recording itself then comes into view and lights up (RecordingRow).
     val listState = rememberLazyListState()
-    val newestId = state.notesWithRecordings.maxOfOrNull { note -> note.recordings.maxOf { it.id } } ?: 0
-    var knownNewestId by remember { mutableStateOf(newestId) }
-    LaunchedEffect(newestId) {
-        if (newestId > knownNewestId) listState.animateScrollToItem(0)
-        knownNewestId = newestId
+    val newNoteIndex = state.notesWithRecordings.indexOfFirst { note ->
+        note.recordings.any { it.uuid == state.newRecordingUuid }
+    }
+    LaunchedEffect(state.newRecordingUuid, newNoteIndex) {
+        if (state.newRecordingUuid == null || newNoteIndex < 0) return@LaunchedEffect
+        if (listState.layoutInfo.visibleItemsInfo.none { it.index == newNoteIndex }) {
+            listState.animateScrollToItem(newNoteIndex)
+        }
     }
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 12.dp),
+        // Room at the bottom, so the microphone button does not cover the last recording.
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 88.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         items(state.notesWithRecordings, key = { it.noteId }) { note ->
@@ -191,6 +196,7 @@ private fun AllRecordingsList(
                 state = state,
                 onOpenNote = { onOpenNote(note.noteId) },
                 actionsOf = actionsOf,
+                onNewShown = onNewShown,
             )
         }
     }
@@ -202,6 +208,7 @@ private fun NoteRecordingsCard(
     state: RecordingsUiState,
     onOpenNote: () -> Unit,
     actionsOf: (Recording) -> RecordingActions,
+    onNewShown: () -> Unit,
 ) {
     val hasNote = note.noteId != Recording.NO_NOTE
     Column(
@@ -234,6 +241,8 @@ private fun NoteRecordingsCard(
                 texts = state.texts[recording.id],
                 aiTask = state.aiTasks[recording.id],
                 background = Nocturne.surfaceContainerHigh,
+                isNew = recording.uuid.isNotEmpty() && recording.uuid == state.newRecordingUuid,
+                onNewShown = onNewShown,
                 // A tap on a recording, outside its buttons, does nothing (it must not open the note).
                 modifier = Modifier.pointerInput(Unit) { detectTapGestures { } },
             )

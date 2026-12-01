@@ -3,6 +3,26 @@ package com.example.securenotes.features.recordings.domain
 import kotlinx.coroutines.flow.Flow
 import java.io.File
 
+/**
+ * How a recording is shown inside a note's text. Small: one line with play,
+ * the bar, delete (and the summary beneath). Normal: the whole item, with its
+ * message closed or open. What the message was is kept while it is small, so
+ * making it normal again brings back the same.
+ */
+data class InlineState(
+    val isSmall: Boolean = true,
+    val isMessageOpen: Boolean = false,
+) {
+    fun toInt(): Int = (if (isSmall) 0 else NORMAL) or (if (isMessageOpen) OPEN else 0)
+
+    companion object {
+        private const val NORMAL = 1
+        private const val OPEN = 2
+
+        fun fromInt(value: Int) = InlineState(isSmall = value and NORMAL == 0, isMessageOpen = value and OPEN != 0)
+    }
+}
+
 /** A voice recording. It is attached to a note, or to none ([NO_NOTE]). */
 data class Recording(
     val id: Int,
@@ -15,6 +35,7 @@ data class Recording(
     val createdAt: Long,
     /** Stays the same across backup and restore; it is what a note's text refers to. */
     val uuid: String = "",
+    val inlineState: InlineState = InlineState(),
 ) {
     companion object {
         /**
@@ -51,6 +72,8 @@ interface RecordingRepository {
     suspend fun add(noteId: Int, file: File, durationMs: Long): String
 
     suspend fun get(recordingId: Int): Recording?
+
+    suspend fun setInlineState(recordingId: Int, state: InlineState)
 
     /** Deletes a file from [newFile] that did not become a recording. */
     fun discard(file: File)

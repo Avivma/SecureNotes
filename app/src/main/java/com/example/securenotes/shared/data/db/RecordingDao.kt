@@ -26,6 +26,10 @@ interface RecordingDao {
     @Insert
     suspend fun insert(recording: RecordingEntity): Long
 
+    /** Only how it is shown: the recording does not need to be backed up again. */
+    @Query("UPDATE recordings SET inlineState = :inlineState WHERE id = :id")
+    suspend fun setInlineState(id: Int, inlineState: Int)
+
     /** Deletes the recording and leaves a tombstone so the next Drive backup deletes it there too. */
     @Transaction
     suspend fun delete(id: Int): Int {

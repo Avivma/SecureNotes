@@ -73,6 +73,7 @@ fun HomeScreen() {
     val coroutineScope = rememberCoroutineScope()
     val currentTab = HomeTab.values()[pagerState.currentPage]
     var isNewReminderRequested by remember { mutableStateOf(false) }
+    var isRecordRequested by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
     val preferences = remember {
@@ -98,23 +99,24 @@ fun HomeScreen() {
             )
         },
         floatingActionButton = {
-            // "+" adds what the place lists. Recordings have their own Record button.
-            if (currentTab != HomeTab.RECORDINGS) {
-                val addsReminder = currentTab == HomeTab.REMINDERS
-                FloatingActionButton(
-                    onClick = {
-                        if (addsReminder) {
-                            isNewReminderRequested = true
-                        } else {
-                            navigationViewModel.navigateTo(Navigation.ToModifyNote(Consts.NO_ID))
-                        }
-                    },
-                    shape = CircleShape,
-                    containerColor = Nocturne.inversePrimary,
-                    contentColor = Nocturne.onSurface,
-                    modifier = Modifier.size(56.dp),
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = if (addsReminder) "Add reminder" else "Add note")
+            // The round button adds what the place lists: a note, a reminder, a recording.
+            FloatingActionButton(
+                onClick = {
+                    when (currentTab) {
+                        HomeTab.NOTES -> navigationViewModel.navigateTo(Navigation.ToModifyNote(Consts.NO_ID))
+                        HomeTab.REMINDERS -> isNewReminderRequested = true
+                        HomeTab.RECORDINGS -> isRecordRequested = true
+                    }
+                },
+                shape = CircleShape,
+                containerColor = Nocturne.inversePrimary,
+                contentColor = Nocturne.onSurface,
+                modifier = Modifier.size(56.dp),
+            ) {
+                when (currentTab) {
+                    HomeTab.NOTES -> Icon(Icons.Default.Add, contentDescription = "Add note")
+                    HomeTab.REMINDERS -> Icon(Icons.Default.Add, contentDescription = "Add reminder")
+                    HomeTab.RECORDINGS -> Icon(painterResource(R.drawable.ic_mic), contentDescription = "Record")
                 }
             }
         },
@@ -165,7 +167,10 @@ fun HomeScreen() {
                         isNewReminderRequested = isNewReminderRequested,
                         onNewReminderHandled = { isNewReminderRequested = false },
                     )
-                    HomeTab.RECORDINGS -> AllRecordingsScreen()
+                    HomeTab.RECORDINGS -> AllRecordingsScreen(
+                        isRecordRequested = isRecordRequested,
+                        onRecordHandled = { isRecordRequested = false },
+                    )
                 }
             }
         }

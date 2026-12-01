@@ -23,6 +23,12 @@ data class RecordingEntity(
     val createdAt: Long = System.currentTimeMillis(),
     /** True until the recording was uploaded to the Drive backup. A recording never changes afterwards. */
     val needsBackup: Boolean = true,
+    /**
+     * How the recording is shown inside a note's text (`InlineState.toInt`):
+     * small or normal, the message closed or open. 0 is small and closed. It is
+     * how this phone shows it: not part of the backup.
+     */
+    val inlineState: Int = 0,
 ) {
     companion object {
         const val TABLE_NAME = "recordings"
