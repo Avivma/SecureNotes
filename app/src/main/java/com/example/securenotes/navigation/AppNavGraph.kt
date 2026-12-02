@@ -11,6 +11,7 @@ import com.example.securenotes.features.biometric.ui.compose.BiometricScreen
 import com.example.securenotes.features.home.ui.screen.HomeScreen
 import com.example.securenotes.features.applock.ui.AppLockScreen
 import com.example.securenotes.features.modifynote.ui.screen.ModifyNoteScreen
+import com.example.securenotes.features.settings.ui.SettingsScreen
 import com.example.securenotes.features.recordings.ui.NoteRecordingsScreen
 import com.example.securenotes.shared.search.ui.compose.SearchScreen
 import com.example.securenotes.shared.utils.Consts
@@ -51,6 +52,9 @@ fun AppNavGraph(navController: NavHostController) {
         composable<ScreensRoute.AppLock> {
             AppLockScreen()
         }
+        composable<ScreensRoute.Settings> {
+            SettingsScreen()
+        }
     }
 }
 
@@ -77,4 +81,6 @@ sealed class ScreensRoute {
     data object Backup : ScreensRoute()
     @Serializable
     data object AppLock : ScreensRoute()
+    @Serializable
+    data object Settings : ScreensRoute()
 }

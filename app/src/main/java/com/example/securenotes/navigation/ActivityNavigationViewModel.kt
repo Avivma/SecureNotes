@@ -52,6 +52,7 @@ class ActivityNavigationViewModel @Inject constructor() : ViewModel() {
             Navigation.ToSearch -> nav.navigate(ScreensRoute.Search)
             Navigation.ToBackup -> nav.navigate(ScreensRoute.Backup)
             Navigation.ToAppLock -> nav.navigate(ScreensRoute.AppLock)
+            Navigation.ToSettings -> nav.navigate(ScreensRoute.Settings)
             Navigation.Back -> nav.popBackStack()
         }
     }

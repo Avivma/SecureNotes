@@ -19,7 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -128,7 +128,7 @@ fun HomeScreen() {
                 .background(Nocturne.surface)
                 .padding(innerPadding),
         ) {
-            // Top bar: the name of the place, app lock, backup, search
+            // Top bar: the name of the place, backup, search, settings
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -143,12 +143,12 @@ fun HomeScreen() {
                     letterSpacing = (-0.5).sp,
                     modifier = Modifier.weight(1f),
                 )
-                IconButton(onClick = { navigationViewModel.navigateTo(Navigation.ToAppLock) }) {
-                    Icon(Icons.Default.Lock, contentDescription = "App lock", tint = Nocturne.primary)
-                }
                 DriveStatusButton(onClick = { navigationViewModel.navigateTo(Navigation.ToBackup) })
                 IconButton(onClick = { navigationViewModel.navigateTo(Navigation.ToSearch) }) {
                     Icon(Icons.Default.Search, contentDescription = "Search", tint = Nocturne.primary)
+                }
+                IconButton(onClick = { navigationViewModel.navigateTo(Navigation.ToSettings) }) {
+                    Icon(Icons.Default.Settings, contentDescription = "Settings", tint = Nocturne.primary)
                 }
             }
 

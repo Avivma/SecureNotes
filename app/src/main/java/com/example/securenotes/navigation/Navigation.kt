@@ -22,5 +22,6 @@ sealed class Navigation {
     data object ToBackup : Navigation()
     /** The fingerprint and the pattern that open the app. */
     data object ToAppLock : Navigation()
+    data object ToSettings : Navigation()
     data object Back : Navigation()
 }
