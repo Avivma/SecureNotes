@@ -71,11 +71,13 @@ import java.io.File
  * (If the app itself is left or the phone is locked, the recording is kept.)
  *
  * @param startRecording start a new recording as soon as the screen opens.
+ * @param highlightUuid a recording that was just made in the note: it is scrolled to and lit up, once.
  */
 @Composable
 fun NoteRecordingsScreen(
     noteId: Int,
     startRecording: Boolean = false,
+    highlightUuid: String = "",
     viewModel: RecordingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -135,6 +137,13 @@ fun NoteRecordingsScreen(
         if (startRecording && !startedOnOpen) {
             startedOnOpen = true
             startOrAskForMicrophone()
+        }
+    }
+    var highlightedOnOpen by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (highlightUuid.isNotEmpty() && !highlightedOnOpen) {
+            highlightedOnOpen = true
+            viewModel.action(RecordingsIntention.ShowAsNew(highlightUuid))
         }
     }
     val goBack = {

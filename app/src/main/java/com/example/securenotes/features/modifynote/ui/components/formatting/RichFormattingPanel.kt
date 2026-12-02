@@ -3,7 +3,6 @@ package com.example.securenotes.features.modifynote.ui.components.formatting
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,10 +12,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,8 +40,8 @@ import com.example.securenotes.shared.ui.theme.Nocturne
 
 /**
  * The extra formatting options, opened from the toolbar's "Aa" button and shown
- * just above it: paragraph style, strikethrough, clear formatting (inline styles
- * only; the color has its own reset swatch) and text color.
+ * just above it: heading, strikethrough and text color. Each one is a toggle:
+ * picking the heading or the color that is on turns it off.
  * Picking an option closes it; the toolbar then shows what is active next to "Aa".
  */
 @Composable
@@ -57,7 +62,7 @@ fun RichFormattingPanel(
                 ParagraphStyleChip(
                     label = label,
                     isSelected = activeState.heading == level,
-                    onClick = { onAction(FormatAction.SetHeading(level)) },
+                    onClick = { onAction(FormatAction.SetHeading(level.takeUnless { it == activeState.heading })) },
                 )
                 Spacer(Modifier.size(8.dp))
             }
@@ -68,26 +73,21 @@ fun RichFormattingPanel(
                 isActive = activeState.isActive(InlineStyle.STRIKETHROUGH),
                 onClick = { onAction(FormatAction.ToggleInline(InlineStyle.STRIKETHROUGH)) },
             )
-            FormatIconButton(
-                iconRes = R.drawable.ic_format_clear,
-                contentDescription = "Clear bold, italic, underline and strikethrough",
-                isActive = false,
-                onClick = { onAction(FormatAction.ClearFormatting) },
-            )
         }
 
         Spacer(Modifier.height(12.dp))
         SectionLabel("TEXT COLOR")
+        // All the colors are in view at once, spread over the width.
         Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TEXT_COLORS.forEach { argb ->
                 ColorSwatch(
                     argb = argb,
                     isSelected = argb == activeState.color,
-                    onClick = { onAction(FormatAction.SetColor(argb)) },
+                    onClick = { onAction(FormatAction.SetColor(argb.takeUnless { it == activeState.color })) },
                 )
             }
         }
@@ -115,36 +115,45 @@ private fun ParagraphStyleChip(label: String, isSelected: Boolean, onClick: () -
     )
 }
 
-/** [argb] `null` is the default color, drawn as an empty circle with a cross. */
+/**
+ * The chosen color stands out in three ways: a bright ring around it with a
+ * gap, a check mark on it, and a larger circle. Tapping it again turns it off.
+ */
 @Composable
-private fun ColorSwatch(argb: Int?, isSelected: Boolean, onClick: () -> Unit) {
+private fun ColorSwatch(argb: Int, isSelected: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .size(32.dp)
+            .size(44.dp)
             .clip(CircleShape)
-            .background(if (argb != null) Color(argb) else Color.Transparent)
-            .border(
-                width = if (isSelected) 2.dp else 1.dp,
-                color = if (isSelected) Nocturne.primary else Nocturne.outline.copy(alpha = 0.5f),
-                shape = CircleShape,
-            )
-            .clickable(onClick = onClick),
+            .selectable(selected = isSelected, role = Role.RadioButton, onClick = onClick)
+            .semantics { contentDescription = "Text color" }
+            .then(if (isSelected) Modifier.border(2.5.dp, Nocturne.onSurface, CircleShape) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
-        if (argb == null) Text(text = "✕", color = Nocturne.onSurfaceVariant, fontSize = 14.sp)
+        Box(
+            modifier = Modifier
+                .size(if (isSelected) 30.dp else 28.dp)
+                .background(Color(argb), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (isSelected) {
+                Icon(
+                    Icons.Default.Check,
+                    contentDescription = null,
+                    tint = Nocturne.surface,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
     }
 }
 
-/** `null` level is a normal paragraph. */
-private val PARAGRAPH_STYLES: List<Pair<HeadingLevel?, String>> = listOf(
-    null to "Normal",
+private val PARAGRAPH_STYLES: List<Pair<HeadingLevel, String>> = listOf(
     HeadingLevel.H1 to "H1",
     HeadingLevel.H2 to "H2",
 )
 
-/** `null` is the default text color. */
-private val TEXT_COLORS: List<Int?> = listOf(
-    null,
+private val TEXT_COLORS: List<Int> = listOf(
     0xFFCDBDFF.toInt(), // Lavender (Nocturne primary)
     0xFF00DAF3.toInt(), // Cyan (Nocturne tertiary)
     0xFFFFD54F.toInt(), // Amber

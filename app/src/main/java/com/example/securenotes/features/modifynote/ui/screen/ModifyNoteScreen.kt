@@ -288,7 +288,7 @@ fun ModifyNoteScreen(
         if (view != null) imm.hideSoftInputFromWindow(view.windowToken, 0)
     }
 
-    fun openRecordings(startRecording: Boolean) {
+    fun openRecordings() {
         // One recording at a time: the one running for the text is finished first.
         if (recordingsState.isRecording) return
         recordingsViewModel.action(RecordingsIntention.StopEverything)
@@ -299,7 +299,10 @@ fun ModifyNoteScreen(
                 // Otherwise the keyboard stays up and covers the Record button.
                 hideKeyboard()
                 disableEditTexts()
-                navigationViewModel.navigateTo(Navigation.ToNoteRecordings(savedId, startRecording))
+                // A recording made here since the note was opened is lit up there, once.
+                val newUuid = recordingsState.newRecordingUuid.orEmpty()
+                recordingsViewModel.action(RecordingsIntention.NewRecordingShown)
+                navigationViewModel.navigateTo(Navigation.ToNoteRecordings(savedId, highlightUuid = newUuid))
             }
         }
     }
@@ -322,8 +325,43 @@ fun ModifyNoteScreen(
         if (isGranted) startRecordingIntoText() else askForMicrophone.launch(Manifest.permission.RECORD_AUDIO)
     }
 
+    // The mic at the top: the same window opens over the note, and the recording goes to the
+    // note's recordings, not into the text.
+    fun startRecordingForNote() {
+        if (recordingsState.isRecording) return
+        recordingsViewModel.action(RecordingsIntention.StopEverything)
+        scope.launch {
+            val savedId = viewModel.ensureNoteSaved()
+            if (savedId != Consts.NO_ID) {
+                hideKeyboard()
+                recordingsViewModel.action(RecordingsIntention.StartRecording(savedId))
+            }
+        }
+    }
+    val askForMicrophoneForNote = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startRecordingForNote() else ToastHandler.toast(context, "Recording needs the microphone permission")
+    }
+    val recordForNote = {
+        val isGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        if (isGranted) startRecordingForNote() else askForMicrophoneForNote.launch(Manifest.permission.RECORD_AUDIO)
+    }
+
+    // Back, in order: closes the style panel, then the keyboard (Android does that one), then leaves the note.
+    val currentIsRichPanelOpen by rememberUpdatedState(isRichPanelOpen)
+    LaunchedEffect(contentEditTextRef) {
+        // While the keyboard is up Back goes to it first, so the text box is asked before.
+        contentEditTextRef?.isBackWanted = { currentIsRichPanelOpen }
+        contentEditTextRef?.onBackBeforeKeyboard = {
+            val wasOpen = currentIsRichPanelOpen
+            if (wasOpen) isRichPanelOpen = false
+            wasOpen
+        }
+    }
     BackHandler {
-        if (isSearchVisible) {
+        if (isRichPanelOpen) {
+            isRichPanelOpen = false
+        } else if (isSearchVisible) {
             viewModel.action(ModifyNoteIntention.HideSearch)
         } else {
             val imm = context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
@@ -347,6 +385,7 @@ fun ModifyNoteScreen(
         formattingActiveState = activeFormattingState,
         isRichPanelOpen = isRichPanelOpen,
         recordingsCount = recordingsState.recordings.size,
+        newRecordingUuid = recordingsState.newRecordingUuid,
         onFormatAction = { action -> formattingController?.perform(action) },
         recordingItem = recordingItem,
         onRecordingItemHeight = { uuid, heightPx -> formattingController?.setRecordingLineHeight(uuid, heightPx) },
@@ -392,8 +431,8 @@ fun ModifyNoteScreen(
             onClearSearch = { viewModel.action(ModifyNoteIntention.ClearSearch) },
             onRevealSearch = { viewModel.action(ModifyNoteIntention.RevealSearch) },
             onDelete = { viewModel.action(ModifyNoteIntention.RemoveNote(noteId, displayDialog = true)) },
-            onRecordings = { openRecordings(false) },
-            onRecord = { openRecordings(true) },
+            onRecordings = { openRecordings() },
+            onRecord = recordForNote,
             onRecordIntoText = recordIntoText,
             onTitleChanged = { viewModel.action(ModifyNoteIntention.TitleChanged(it)) },
             onTitleFocused = {
@@ -467,7 +506,8 @@ fun ModifyNoteScreen(
         onDismissDelete = { viewModel.action(ModifyNoteIntention.DismissDeleteDialog) },
     )
 
-    // The same window as in the recordings screens. Stop places the recording in the text; Cancel and Back throw it away.
+    // The same window as in the recordings screens. Stop saves the recording (and places it in the text if it
+    // was started from the toolbar); the X and Back throw it away.
     if (recordingsState.isRecording) {
         RecordingDialog(
             elapsedMs = recordingsState.recordingElapsedMs,
@@ -526,6 +566,8 @@ private fun DisplayModifyNoteScreen(
     recordingItem: @Composable (uuid: String) -> Unit = {},
     onRecordingItemHeight: (uuid: String, heightPx: Int) -> Unit = { _, _ -> },
     isNewNote: Boolean = false,
+    /** A recording made with the mic at the top since the note was opened; the chip lights up for it. */
+    newRecordingUuid: String? = null,
 ) {
     val isSaveEnabled by viewData.isSaveEnabled.observeAsState(false)
     val canUndo by viewData.canUndo.observeAsState(false)
@@ -670,6 +712,7 @@ private fun DisplayModifyNoteScreen(
         // What hangs on the note besides its text: its voice recordings
         NoteExtrasBar(
             recordingsCount = recordingsCount,
+            newRecordingUuid = newRecordingUuid,
             onRecordingsClick = actions.onRecordings,
         )
 

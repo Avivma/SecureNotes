@@ -57,10 +57,11 @@ data class RecordingsUiState(
     /** Every note that has recordings (the Recordings tab). */
     val notesWithRecordings: List<NoteRecordings> = emptyList(),
     /**
-     * The recording that was just made in a recordings screen, by uuid: the
-     * screen scrolls to it and lights it up for a moment, then tells so with
-     * [RecordingsIntention.NewRecordingShown]. Not set for a recording made for
-     * a note's text.
+     * The recording that was just made, by uuid. A recordings screen scrolls
+     * to it and lights it up for a moment, then tells so with
+     * [RecordingsIntention.NewRecordingShown]. The note screen lights up its
+     * recordings chip and hands it to the note's recordings screen when that
+     * is opened. Not set for a recording made for a note's text.
      */
     val newRecordingUuid: String? = null,
     val isRecording: Boolean = false,
@@ -109,6 +110,8 @@ sealed class RecordingsIntention {
     object ToggleRecordingPause : RecordingsIntention()
     /** The screen showed the new recording ([RecordingsUiState.newRecordingUuid]). */
     object NewRecordingShown : RecordingsIntention()
+    /** A recording made elsewhere a moment ago is shown here as the new one. */
+    data class ShowAsNew(val recordingUuid: String) : RecordingsIntention()
     /** Stops and saves the running recording. */
     object StopRecording : RecordingsIntention()
     /** Stops the running recording and throws it away. */
@@ -189,6 +192,7 @@ class RecordingsViewModel @Inject constructor(
                 _state.update { it.copy(quickRecordingNoteId = intention.noteId) }
             RecordingsIntention.ToggleRecordingPause -> toggleRecordingPause()
             RecordingsIntention.NewRecordingShown -> _state.update { it.copy(newRecordingUuid = null) }
+            is RecordingsIntention.ShowAsNew -> _state.update { it.copy(newRecordingUuid = intention.recordingUuid) }
             RecordingsIntention.StopRecording -> stopRecording()
             RecordingsIntention.DiscardRecording -> discardRecording()
             is RecordingsIntention.TogglePlay -> togglePlay(intention.recording)

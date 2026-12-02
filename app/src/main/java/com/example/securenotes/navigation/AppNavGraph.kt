@@ -35,7 +35,11 @@ fun AppNavGraph(navController: NavHostController) {
         }
         composable<ScreensRoute.NoteRecordings> { backStackEntry ->
             val route = backStackEntry.toRoute<ScreensRoute.NoteRecordings>()
-            NoteRecordingsScreen(noteId = route.noteId, startRecording = route.startRecording)
+            NoteRecordingsScreen(
+                noteId = route.noteId,
+                startRecording = route.startRecording,
+                highlightUuid = route.highlightUuid,
+            )
         }
         composable<ScreensRoute.Search> {
             SearchScreen(viewModel = hiltViewModel())
@@ -58,7 +62,11 @@ sealed class ScreensRoute {
         val searchText: String = ""
     ) : ScreensRoute()
     @Serializable
-    data class NoteRecordings(val noteId: Int, val startRecording: Boolean = false) : ScreensRoute()
+    data class NoteRecordings(
+        val noteId: Int,
+        val startRecording: Boolean = false,
+        val highlightUuid: String = "",
+    ) : ScreensRoute()
     @Serializable
     data object Search : ScreensRoute()
     @Serializable

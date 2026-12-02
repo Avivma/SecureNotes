@@ -9,8 +9,15 @@ sealed class Navigation {
         val noteId: Int = Consts.NO_ID,
         val searchText: String = ""
     ) : Navigation()
-    /** The screen with all the voice recordings of one saved note. */
-    data class ToNoteRecordings(val noteId: Int, val startRecording: Boolean = false) : Navigation()
+    /**
+     * The screen with all the voice recordings of one saved note.
+     * @param highlightUuid a recording that was just made: the screen scrolls to it and lights it up.
+     */
+    data class ToNoteRecordings(
+        val noteId: Int,
+        val startRecording: Boolean = false,
+        val highlightUuid: String = "",
+    ) : Navigation()
     data object ToSearch : Navigation()
     data object ToBackup : Navigation()
     data object Back : Navigation()
