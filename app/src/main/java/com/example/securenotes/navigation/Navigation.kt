@@ -20,5 +20,7 @@ sealed class Navigation {
     ) : Navigation()
     data object ToSearch : Navigation()
     data object ToBackup : Navigation()
+    /** The fingerprint and the pattern that open the app. */
+    data object ToAppLock : Navigation()
     data object Back : Navigation()
 }

@@ -5,6 +5,9 @@ import java.util.concurrent.TimeUnit
 object AppStateTracker {
     var lastBackgroundTimestamp: Long? = null
 
+    /** The app's screen was already made once since the process began; `false` in a process that just started. */
+    var hasStartedInThisProcess = false
+
     /** Until this time (epoch millis) coming back to the app does not ask for the fingerprint. */
     private var noLockUntil = 0L
 

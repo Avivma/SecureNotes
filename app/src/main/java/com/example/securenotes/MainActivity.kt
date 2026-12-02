@@ -13,6 +13,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.navigation.compose.rememberNavController
 import com.example.securenotes.core.utils.L
+import com.example.securenotes.features.biometric.utils.AppStateTracker
 import com.example.securenotes.navigation.ActivityNavigationViewModel
 import com.example.securenotes.navigation.AppNavGraph
 import com.example.securenotes.navigation.HomeTab
@@ -25,7 +26,13 @@ class MainActivity : AppCompatActivity() {
     private val navigationViewModel: ActivityNavigationViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        // When Android closed the app in the background and it is opened again, the screen that was
+        // open is not brought back: that would put the user behind the entrance without the
+        // fingerprint or the pattern. The app starts at the entrance instead. (Turning the phone
+        // happens in the same process, and there everything is brought back as usual.)
+        val isNewProcess = !AppStateTracker.hasStartedInThisProcess
+        AppStateTracker.hasStartedInThisProcess = true
+        super.onCreate(if (isNewProcess) null else savedInstanceState)
 
         if (savedInstanceState == null) takeTabToOpen(intent)
 
