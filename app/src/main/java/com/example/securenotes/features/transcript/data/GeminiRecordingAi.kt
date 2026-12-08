@@ -60,7 +60,7 @@ class GeminiRecordingAi @Inject constructor(
         val body = if (audio == null) {
             GeminiWire.textOnly(model, request).toRequestBody(JSON)
         } else {
-            AudioRequestBody(GeminiWire.beforeAudio(model, request), audio)
+            AudioRequestBody(GeminiWire.beforeAudio(model, request, AudioKind.mimeOf(audio)), audio)
         }
         val call = Request.Builder()
             .url(GeminiWire.URL)

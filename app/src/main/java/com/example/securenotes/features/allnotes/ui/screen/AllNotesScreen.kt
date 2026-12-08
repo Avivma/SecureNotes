@@ -42,6 +42,7 @@ import com.example.securenotes.shared.ui.components.ModalsView
 import com.example.securenotes.shared.ui.components.NoteActions
 import com.example.securenotes.shared.ui.components.RenameNoteDialog
 import com.example.securenotes.shared.ui.locals.LocalNavigationViewModel
+import com.example.securenotes.shared.share.send
 import com.example.securenotes.shared.ui.messagehandler.ToastHandler
 import com.example.securenotes.shared.ui.model.UiNote
 import com.example.securenotes.shared.ui.theme.Nocturne
@@ -65,6 +66,7 @@ fun AllNotesScreen(
                 is AllNotesEvent.NavigateToModifyNote -> navigationViewModel.navigateTo(Navigation.ToModifyNote(event.noteId))
                 is AllNotesEvent.ShowDeleteConfirmation -> noteToDelete = event.note
                 is AllNotesEvent.ShowMessage -> ToastHandler.toast(context, event.message)
+                is AllNotesEvent.Share -> context.send(event.share)
             }
         }
     }
@@ -97,6 +99,7 @@ fun AllNotesScreen(
                             NoteActions(
                                 onRename = { noteToRename = note },
                                 onDuplicate = { viewModel.action(AllNotesIntention.DuplicateNote(note)) },
+                                onShare = { viewModel.action(AllNotesIntention.ShareNote(note)) },
                                 onDelete = { noteToDelete = note },
                             )
                         },

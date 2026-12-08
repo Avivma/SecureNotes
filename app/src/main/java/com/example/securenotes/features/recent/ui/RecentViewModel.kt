@@ -9,6 +9,8 @@ import com.example.securenotes.features.recent.ui.state.RecentEvent
 import com.example.securenotes.features.recent.ui.state.RecentIntention
 import com.example.securenotes.features.recent.ui.state.RecentState
 import com.example.securenotes.shared.domain.usecase.DuplicateNoteUseCase
+import com.example.securenotes.shared.share.GetNoteShareUseCase
+import com.example.securenotes.shared.share.NOTHING_TO_SHARE
 import com.example.securenotes.shared.domain.usecase.RenameNoteUseCase
 import com.example.securenotes.shared.domain.usecase.ToggleFavoriteUseCase
 import com.example.securenotes.shared.removenote.domain.usecase.RemoveNoteUseCase
@@ -32,6 +34,7 @@ class RecentViewModel @Inject constructor(
     private val observeRecentNotesUseCase: ObserveRecentNotesUseCase,
     private val toggleFavoriteUseCase: ToggleFavoriteUseCase,
     private val duplicateNoteUseCase: DuplicateNoteUseCase,
+    private val getNoteShareUseCase: GetNoteShareUseCase,
     private val renameNoteUseCase: RenameNoteUseCase,
     private val removeNoteUseCase: RemoveNoteUseCase,
 ) : ViewModel() {
@@ -62,6 +65,10 @@ class RecentViewModel @Inject constructor(
                 is RecentIntention.RenameNote -> {
                     val renamed = renameNoteUseCase(intention.note.id, intention.title)
                     if (!renamed) _event.emit(RecentEvent.ShowMessage("Failed to rename note"))
+                }
+                is RecentIntention.ShareNote -> {
+                    val share = getNoteShareUseCase(intention.note.id)
+                    _event.emit(if (share == null) RecentEvent.ShowMessage(NOTHING_TO_SHARE) else RecentEvent.Share(share))
                 }
                 is RecentIntention.DuplicateNote -> {
                     val duplicated = duplicateNoteUseCase(intention.note.id)

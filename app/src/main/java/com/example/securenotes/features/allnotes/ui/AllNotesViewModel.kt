@@ -10,6 +10,8 @@ import com.example.securenotes.features.allnotes.ui.state.AllNotesEvent
 import com.example.securenotes.features.allnotes.ui.state.AllNotesIntention
 import com.example.securenotes.features.allnotes.ui.state.AllNotesState
 import com.example.securenotes.shared.domain.usecase.DuplicateNoteUseCase
+import com.example.securenotes.shared.share.GetNoteShareUseCase
+import com.example.securenotes.shared.share.NOTHING_TO_SHARE
 import com.example.securenotes.shared.domain.usecase.RenameNoteUseCase
 import com.example.securenotes.shared.domain.usecase.ToggleFavoriteUseCase
 import com.example.securenotes.shared.removenote.domain.usecase.RemoveNoteUseCase
@@ -34,6 +36,7 @@ class AllNotesViewModel @Inject constructor(
     private val reorderNotesUseCase: ReorderNotesUseCase,
     private val toggleFavoriteUseCase: ToggleFavoriteUseCase,
     private val duplicateNoteUseCase: DuplicateNoteUseCase,
+    private val getNoteShareUseCase: GetNoteShareUseCase,
     private val renameNoteUseCase: RenameNoteUseCase,
     private val removeNoteUseCase: RemoveNoteUseCase,
 ) : ViewModel() {
@@ -67,6 +70,10 @@ class AllNotesViewModel @Inject constructor(
                 is AllNotesIntention.RenameNote -> {
                     val renamed = renameNoteUseCase(intention.note.id, intention.title)
                     if (!renamed) _event.emit(AllNotesEvent.ShowMessage("Failed to rename note"))
+                }
+                is AllNotesIntention.ShareNote -> {
+                    val share = getNoteShareUseCase(intention.note.id)
+                    _event.emit(if (share == null) AllNotesEvent.ShowMessage(NOTHING_TO_SHARE) else AllNotesEvent.Share(share))
                 }
                 is AllNotesIntention.DuplicateNote -> {
                     val duplicated = duplicateNoteUseCase(intention.note.id)

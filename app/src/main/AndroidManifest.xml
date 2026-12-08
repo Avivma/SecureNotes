@@ -31,6 +31,21 @@
             </intent-filter>
         </activity>
 
+        <!-- Another app's "Share": it shows nothing, keeps what was shared and opens the app at its entrance. -->
+        <activity
+            android:name=".features.share.ui.ShareReceiverActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="audio/*" />
+            </intent-filter>
+        </activity>
+
         <receiver
             android:name=".features.reminder.data.ReminderReceiver"
             android:exported="true">

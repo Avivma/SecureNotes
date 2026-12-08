@@ -24,6 +24,7 @@ import com.example.securenotes.shared.ui.components.NoteActions
 import com.example.securenotes.shared.ui.components.RenameNoteDialog
 import com.example.securenotes.shared.ui.model.UiNote
 import com.example.securenotes.shared.ui.locals.LocalNavigationViewModel
+import com.example.securenotes.shared.share.send
 import com.example.securenotes.shared.ui.messagehandler.ToastHandler
 import kotlinx.coroutines.flow.collectLatest
 
@@ -43,6 +44,7 @@ fun RecentScreen(
                 is RecentEvent.NavigateToModifyNote -> navigationViewModel.navigateTo(Navigation.ToModifyNote(event.noteId))
                 is RecentEvent.ShowDeleteConfirmation -> noteToDelete = event.note
                 is RecentEvent.ShowMessage -> ToastHandler.toast(context, event.message)
+                is RecentEvent.Share -> context.send(event.share)
             }
         }
     }
@@ -59,6 +61,7 @@ fun RecentScreen(
                             NoteActions(
                                 onRename = { noteToRename = note },
                                 onDuplicate = { viewModel.action(RecentIntention.DuplicateNote(note)) },
+                                onShare = { viewModel.action(RecentIntention.ShareNote(note)) },
                                 onDelete = { noteToDelete = note },
                             )
                         },

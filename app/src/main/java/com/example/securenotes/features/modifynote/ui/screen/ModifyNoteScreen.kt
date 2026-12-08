@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -93,6 +94,9 @@ import com.example.securenotes.features.recordings.ui.components.RecordingDialog
 import com.example.securenotes.features.recordings.ui.components.RecordingRow
 import com.example.securenotes.navigation.Navigation
 import com.example.securenotes.shared.search.SearchHelper
+import com.example.securenotes.shared.share.NOTHING_TO_SHARE
+import com.example.securenotes.shared.share.NoteShare
+import com.example.securenotes.shared.share.send
 import com.example.securenotes.shared.ui.components.AppDropdownMenu
 import com.example.securenotes.shared.ui.components.AppMenuDivider
 import com.example.securenotes.shared.ui.components.AppMenuItem
@@ -117,6 +121,8 @@ data class ModifyNoteActions(
     val onCancelSearch: () -> Unit,
     val onClearSearch: () -> Unit,
     val onRevealSearch: () -> Unit,
+    /** Hands the note's text, as it is now on the screen, to another app. */
+    val onShare: () -> Unit,
     val onDelete: () -> Unit,
     val onRecordings: () -> Unit,
     /** Opens the note's recordings and starts a new one right away. */
@@ -430,6 +436,13 @@ fun ModifyNoteScreen(
             onCancelSearch = { viewModel.action(ModifyNoteIntention.HideSearch) },
             onClearSearch = { viewModel.action(ModifyNoteIntention.ClearSearch) },
             onRevealSearch = { viewModel.action(ModifyNoteIntention.RevealSearch) },
+            onShare = {
+                val share = NoteShare.of(
+                    title = viewModel.data.title.value.orEmpty(),
+                    text = viewModel.data.content.value?.text.orEmpty(),
+                )
+                if (share == null) ToastHandler.toast(context, NOTHING_TO_SHARE) else context.send(share)
+            },
             onDelete = { viewModel.action(ModifyNoteIntention.RemoveNote(noteId, displayDialog = true)) },
             onRecordings = { openRecordings() },
             onRecord = recordForNote,
@@ -679,6 +692,12 @@ private fun DisplayModifyNoteScreen(
                         onMenuDismissed,
                         onClick = actions.onRevealSearch,
                     )
+                    AppMenuItem(
+                        "Share",
+                        rememberVectorPainter(Icons.Default.Share),
+                        onMenuDismissed,
+                        onClick = actions.onShare,
+                    )
                     AppMenuItem("About", rememberVectorPainter(Icons.Default.Info), onMenuDismissed) {
                         showAboutDialog = true
                     }
@@ -796,7 +815,7 @@ private val noopActions = ModifyNoteActions(
     onBack = {}, onUndo = {}, onUndoStop = {}, onRedo = {}, onRedoStop = {},
     onSave = {}, onMenuClick = {}, onSearch = {}, onSearchNext = {},
     onSearchPrev = {}, onCancelSearch = {}, onClearSearch = {},
-    onRevealSearch = {}, onDelete = {},
+    onRevealSearch = {}, onShare = {}, onDelete = {},
     onRecordings = {}, onRecord = {},
     onRecordIntoText = {},
     onTitleChanged = {},

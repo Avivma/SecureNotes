@@ -7,5 +7,6 @@ sealed class RecentIntention {
     data class RemoveNote(val note: UiNote, val displayDialog: Boolean = false) : RecentIntention()
     data class ToggleFavorite(val note: UiNote) : RecentIntention()
     data class DuplicateNote(val note: UiNote) : RecentIntention()
+    data class ShareNote(val note: UiNote) : RecentIntention()
     data class RenameNote(val note: UiNote, val title: String) : RecentIntention()
 }

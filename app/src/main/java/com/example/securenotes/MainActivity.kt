@@ -10,6 +10,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.navigation.compose.rememberNavController
 import com.example.securenotes.core.utils.L
@@ -18,6 +19,7 @@ import com.example.securenotes.navigation.ActivityNavigationViewModel
 import com.example.securenotes.navigation.AppNavGraph
 import com.example.securenotes.navigation.HomeTab
 import com.example.securenotes.shared.ui.locals.LocalNavigationViewModel
+import com.example.securenotes.shared.ui.messagehandler.ToastHandler
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
@@ -54,6 +56,10 @@ class MainActivity : AppCompatActivity() {
                 onDispose { lifecycle.removeObserver(tracker) }
             }
 
+            LaunchedEffect(activityNavViewModel) {
+                activityNavViewModel.message.collect { ToastHandler.toast(applicationContext, it) }
+            }
+
             CompositionLocalProvider(LocalNavigationViewModel provides activityNavViewModel) {
                 MaterialTheme {
                     AppNavGraph(navController = navController)
@@ -71,6 +77,8 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         // By now it is decided whether coming back needs the fingerprint first.
         navigationViewModel.openRequestedTabIfUnlocked()
+        // The same for what another app shared: it becomes a note only behind the entrance.
+        navigationViewModel.openSharedIfUnlocked()
     }
 
     /** A reminder's notification asks for the Reminders tab. */
