@@ -8,8 +8,12 @@ import android.view.ViewTreeObserver
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.ComposeView
 import com.example.securenotes.features.modifynote.ui.editor.FormatAwareEditText
+import com.example.securenotes.features.modifynote.ui.editor.fold.FoldHeader
+import com.example.securenotes.features.modifynote.ui.editor.fold.FoldLineSpan
 
 /**
  * Holds the note's text box and, over each recording line in it, the real item
@@ -17,6 +21,8 @@ import com.example.securenotes.features.modifynote.ui.editor.FormatAwareEditText
  * buttons. The text only keeps the room free ([RecordingLineSpan]); this puts
  * the item into that room and tells how tall the item is, so the room fits it
  * also when the item opens and closes.
+ *
+ * The short line of a folded part is shown the same way, over the fold's header line.
  */
 @SuppressLint("ViewConstructor")
 class RecordingOverlayLayout(
@@ -26,7 +32,14 @@ class RecordingOverlayLayout(
     private val item: @Composable (uuid: String) -> Unit,
     /** The line of this recording has to be this tall, in pixels. */
     private val onItemHeight: (uuid: String, heightPx: Int) -> Unit,
+    /** The short line of a fold, with its arrow. */
+    private val foldItem: @Composable (FoldHeader) -> Unit = {},
+    /** The header line of the fold with this short line has to be this tall, in pixels. */
+    private val onFoldItemHeight: (title: String, heightPx: Int) -> Unit = { _, _ -> },
 ) : FrameLayout(context) {
+
+    /** The short lines on screen, by the fold's place among the folds. */
+    private val foldItems = mutableMapOf<Int, Pair<ComposeView, MutableState<FoldHeader>>>()
 
     /** The items on screen. A recording shown twice has two, so the key is the uuid and which time it is. */
     private val items = mutableMapOf<String, ComposeView>()
@@ -86,29 +99,56 @@ class RecordingOverlayLayout(
 
         (items.keys - wanted.keys).forEach { key -> removeView(items.remove(key)) }
 
-        val side = editText.left + editText.totalPaddingLeft
-        val otherSide = (width - editText.right) + editText.totalPaddingRight
         for ((key, line) in wanted) {
             val view = items.getOrPut(key) { newItem(line.uuid) }
-            val params = view.layoutParams as LayoutParams
-            if (params.leftMargin != side || params.rightMargin != otherSide) {
-                params.leftMargin = side
-                params.rightMargin = otherSide
-                view.layoutParams = params
-            }
-            val lineTop = layout.getLineTop(layout.getLineForOffset(text.getSpanStart(line)))
-            view.translationY = (editText.top + editText.totalPaddingTop + lineTop + gapPx).toFloat()
+            place(view, layout.getLineTop(layout.getLineForOffset(text.getSpanStart(line))))
+            tellHeight(view, line.heightPx, "${line.uuid}:") { onItemHeight(line.uuid, it) }
+        }
 
-            val needed = view.height + 2 * gapPx
-            val telling = "${line.uuid}:$needed"
-            if (view.height > 0 && needed != line.heightPx && heightsBeingTold.add(telling)) {
-                // Not now: the text must not be changed while the screen is being drawn.
-                post {
-                    heightsBeingTold.remove(telling)
-                    onItemHeight(line.uuid, needed)
-                }
+        val folds = text.getSpans(0, text.length, FoldLineSpan::class.java)
+        (foldItems.keys - folds.map { it.header.index }.toSet()).forEach { index -> removeView(foldItems.remove(index)?.first) }
+        for (fold in folds) {
+            val (view, shown) = foldItems.getOrPut(fold.header.index) { newFoldItem(fold.header) }
+            shown.value = fold.header
+            place(view, layout.getLineTop(layout.getLineForOffset(text.getSpanStart(fold))))
+            val title = fold.header.title
+            tellHeight(view, fold.heightPx, "fold:$title:") { onFoldItemHeight(title, it) }
+        }
+    }
+
+    /** Puts [view] over the line whose top is [lineTop], as wide as the text. */
+    private fun place(view: ComposeView, lineTop: Int) {
+        val side = editText.left + editText.totalPaddingLeft
+        val otherSide = (width - editText.right) + editText.totalPaddingRight
+        val params = view.layoutParams as LayoutParams
+        if (params.leftMargin != side || params.rightMargin != otherSide) {
+            params.leftMargin = side
+            params.rightMargin = otherSide
+            view.layoutParams = params
+        }
+        view.translationY = (editText.top + editText.totalPaddingTop + lineTop + gapPx).toFloat()
+    }
+
+    /** Tells, once at a time, that the line under [view] has to be as tall as the view with its gaps. */
+    private fun tellHeight(view: ComposeView, lineHeightPx: Int, key: String, tell: (Int) -> Unit) {
+        val needed = view.height + 2 * gapPx
+        val telling = key + needed
+        if (view.height > 0 && needed != lineHeightPx && heightsBeingTold.add(telling)) {
+            // Not now: the text must not be changed while the screen is being drawn.
+            post {
+                heightsBeingTold.remove(telling)
+                tell(needed)
             }
         }
+    }
+
+    private fun newFoldItem(header: FoldHeader): Pair<ComposeView, MutableState<FoldHeader>> {
+        val shown = mutableStateOf(header)
+        val view = ComposeView(context).apply {
+            setContent { foldItem(shown.value) }
+            this@RecordingOverlayLayout.addView(this, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        }
+        return view to shown
     }
 
     private fun newItem(uuid: String): ComposeView =

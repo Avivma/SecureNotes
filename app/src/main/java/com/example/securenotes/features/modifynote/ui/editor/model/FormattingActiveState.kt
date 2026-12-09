@@ -15,6 +15,10 @@ data class FormattingActiveState(
     val color: Int? = null,
     val heading: HeadingLevel? = null,
     val list: ListType? = null,
+    /** Some text is selected (not only a caret): it can be folded. */
+    val hasSelection: Boolean = false,
+    /** The note has at least one folded part, open or closed. */
+    val hasFolds: Boolean = false,
 ) {
     fun isActive(style: InlineStyle): Boolean = style in inlineStyles
 }

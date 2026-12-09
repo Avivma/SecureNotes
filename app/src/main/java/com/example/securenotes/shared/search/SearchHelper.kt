@@ -5,6 +5,7 @@ import android.text.style.BackgroundColorSpan
 import android.widget.EditText
 import androidx.core.content.ContextCompat
 import com.example.securenotes.R
+import com.example.securenotes.shared.data.richtext.FoldToken
 import com.example.securenotes.shared.data.richtext.RecordingToken
 
 data class TextMatch(val start: Int, val end: Int)
@@ -182,9 +183,9 @@ class SearchHelper (
             .forEach { editable.removeSpan(it) }
     }
 
-    /** The hidden text that stands for a recording placed in the note; it is not searched. */
+    /** The hidden text that stands for a recording placed in the note, or marks a folded part; it is not searched. */
     private fun hiddenRanges(text: String): List<IntRange> =
-        RecordingToken.findAll(text).map { it.start until it.end }
+        RecordingToken.findAll(text).map { it.start until it.end } + FoldToken.tokenRanges(text)
 
     private fun IntRange.touchesAny(ranges: List<IntRange>): Boolean =
         ranges.any { first <= it.last && last >= it.first }

@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.widget.addTextChangedListener
+import com.example.securenotes.features.modifynote.ui.editor.fold.FoldHeader
 import com.example.securenotes.features.modifynote.ui.editor.recording.RecordingOverlayLayout
 import com.example.securenotes.features.modifynote.ui.utils.ModifyNoteViewsManager.ViewData
 
@@ -78,11 +79,17 @@ fun NoteEditorSection(
     onRecordingItemHeight: (uuid: String, heightPx: Int) -> Unit = { _, _ -> },
     /** A note that is being made now: the cursor starts in the title and the keyboard comes up. */
     isNewNote: Boolean = false,
+    /** The short line of a folded part, with its arrow and its menu. */
+    foldItem: @Composable (FoldHeader) -> Unit = {},
+    /** The header line of the fold with this short line has to be this tall, in pixels. */
+    onFoldItemHeight: (title: String, heightPx: Int) -> Unit = { _, _ -> },
 ) {
     val titleFromVm by viewData.title.observeAsState("")
     // The views below are made once; they reach what is current through these.
     val currentRecordingItem by rememberUpdatedState(recordingItem)
     val currentOnRecordingItemHeight by rememberUpdatedState(onRecordingItemHeight)
+    val currentFoldItem by rememberUpdatedState(foldItem)
+    val currentOnFoldItemHeight by rememberUpdatedState(onFoldItemHeight)
 
     var suppressTitleUpdate by remember { mutableStateOf(false) }
 
@@ -197,6 +204,8 @@ fun NoteEditorSection(
                             editText = editText,
                             item = { uuid -> currentRecordingItem(uuid) },
                             onItemHeight = { uuid, heightPx -> currentOnRecordingItemHeight(uuid, heightPx) },
+                            foldItem = { header -> currentFoldItem(header) },
+                            onFoldItemHeight = { title, heightPx -> currentOnFoldItemHeight(title, heightPx) },
                         ),
                         ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
                     )

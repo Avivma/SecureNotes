@@ -37,7 +37,11 @@ class ShareReceiverActivity : ComponentActivity() {
                     ToastHandler.toast(applicationContext, "Secure Notes can take a text or a sound file")
                 } else {
                     incomingShares.put(share)
-                    startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    // If the app is open, its screen is brought forward, not made a second time.
+                    startActivity(
+                        Intent(this, MainActivity::class.java)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
+                    )
                 }
                 finish()
             }

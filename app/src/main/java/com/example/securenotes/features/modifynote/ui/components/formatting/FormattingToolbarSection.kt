@@ -44,7 +44,8 @@ import com.example.securenotes.shared.ui.theme.Nocturne
  * else. Options picked in the panel are shown next to "Aa" while they are active,
  * as chips that turn the option off when tapped.
  *
- * At its right end is a mic: it records, and the recording is shown inside the
+ * At its right end, while text is selected, is Fold (it folds the selection under a short line).
+ * Otherwise there is a mic: it records, and the recording is shown inside the
  * text. While that recording runs the bar turns into the recording bar: the
  * running clock, Stop (keep it) and X (throw it away).
  */
@@ -56,6 +57,7 @@ fun FormattingToolbarSection(
     onRichPanelOpenChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     onRecord: () -> Unit = {},
+    onFold: () -> Unit = {},
 ) {
     Row(
         modifier = modifier
@@ -91,12 +93,22 @@ fun FormattingToolbarSection(
             isActive = isRichPanelOpen,
             onClick = { onRichPanelOpenChange(!isRichPanelOpen) },
         )
-        FormatIconButton(
-            iconRes = R.drawable.ic_mic,
-            contentDescription = "Record into the text",
-            isActive = false,
-            onClick = onRecord,
-        )
+        // With text selected the user is about to do something with it: Fold takes the mic's place.
+        if (activeState.hasSelection) {
+            FormatIconButton(
+                iconRes = R.drawable.ic_fold,
+                contentDescription = "Fold the selected text",
+                isActive = false,
+                onClick = onFold,
+            )
+        } else {
+            FormatIconButton(
+                iconRes = R.drawable.ic_mic,
+                contentDescription = "Record into the text",
+                isActive = false,
+                onClick = onRecord,
+            )
+        }
     }
 }
 

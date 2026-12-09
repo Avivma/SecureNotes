@@ -2,6 +2,7 @@ package com.example.securenotes.shared.share
 
 import android.content.Context
 import android.content.Intent
+import com.example.securenotes.shared.data.richtext.FoldToken
 import com.example.securenotes.shared.data.richtext.RecordingToken
 import com.example.securenotes.shared.data.richtext.RichContentJson
 import com.example.securenotes.shared.domain.repository.NoteRepository
@@ -24,7 +25,8 @@ data class NoteShare(
          * @return `null` if there is nothing to share.
          */
         fun of(title: String, text: String): NoteShare? {
-            val body = text.lineSequence()
+            // A folded part goes out as its short line followed by its full text.
+            val body = FoldToken.toPlain(text).lineSequence()
                 .filterNot { RecordingToken.isLine(it, 0, it.length) }
                 .joinToString("\n")
                 .trim()

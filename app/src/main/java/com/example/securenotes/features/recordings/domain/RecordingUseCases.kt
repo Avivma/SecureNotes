@@ -1,5 +1,6 @@
 package com.example.securenotes.features.recordings.domain
 
+import com.example.securenotes.shared.data.richtext.FoldToken
 import com.example.securenotes.shared.data.richtext.RecordingToken
 import com.example.securenotes.shared.data.richtext.RichContentJson
 import com.example.securenotes.shared.domain.repository.NoteRepository
@@ -57,7 +58,7 @@ class DeleteRecordingUseCase @Inject constructor(
         val content = RecordingToken.removedFrom(RichContentJson.decodeOrWrapPlain(note.richContentJson), recording.uuid)
             ?: return
         noteRepository.updateNote(
-            note.copy(content = RecordingToken.toPlain(content.text), richContentJson = RichContentJson.encode(content)),
+            note.copy(content = FoldToken.toPlain(RecordingToken.toPlain(content.text)), richContentJson = RichContentJson.encode(content)),
         )
     }
 }

@@ -93,6 +93,11 @@ import com.example.securenotes.features.recordings.ui.components.RecordingAction
 import com.example.securenotes.features.recordings.ui.components.RecordingDialog
 import com.example.securenotes.features.recordings.ui.components.RecordingRow
 import com.example.securenotes.navigation.Navigation
+import com.example.securenotes.features.modifynote.ui.components.FoldActions
+import com.example.securenotes.features.modifynote.ui.components.FoldHeaderItem
+import com.example.securenotes.features.modifynote.ui.components.FoldTitleDialog
+import com.example.securenotes.features.modifynote.ui.editor.fold.FoldEdits
+import com.example.securenotes.features.modifynote.ui.editor.fold.FoldHeader
 import com.example.securenotes.shared.search.SearchHelper
 import com.example.securenotes.shared.share.NOTHING_TO_SHARE
 import com.example.securenotes.shared.share.NoteShare
@@ -129,6 +134,10 @@ data class ModifyNoteActions(
     val onRecord: () -> Unit,
     /** Records without leaving the note; the recording is then shown inside the text. */
     val onRecordIntoText: () -> Unit,
+    /** Folds the selected text under a short line, which is asked for first. */
+    val onFold: () -> Unit,
+    /** Closes every folded part of the note. */
+    val onFoldAll: () -> Unit,
     val onTitleChanged: (String) -> Unit,
     val onTitleFocused: () -> Unit,
     val onContentFocused: () -> Unit,
@@ -165,6 +174,45 @@ fun ModifyNoteScreen(
     var activeFormattingState by remember { mutableStateOf(FormattingActiveState()) }
     var contentFocused by remember { mutableStateOf(false) }
     var isRichPanelOpen by remember { mutableStateOf(false) }
+
+    // ── Folded parts of the text ──
+    // The short line that is being asked for: of a new fold, or of one that exists.
+    var foldTitleRequest by remember { mutableStateOf<FoldTitleRequest?>(null) }
+    val foldItem: @Composable (FoldHeader) -> Unit = { header ->
+        FoldHeaderItem(
+            header = header,
+            actions = FoldActions(
+                onToggle = { formattingController?.toggleFold(header.index) },
+                onRename = {
+                    foldTitleRequest = FoldTitleRequest.Rename(header.index, header.title, formattingController?.foldText(header.index).orEmpty())
+                },
+                onAiTitle = {
+                    foldTitleRequest = FoldTitleRequest.Rename(
+                        header.index, header.title, formattingController?.foldText(header.index).orEmpty(), startWithAi = true,
+                    )
+                },
+                onUnfold = { formattingController?.unfold(header.index) },
+                onDelete = {
+                    formattingController?.deleteFold(header.index)
+                    ToastHandler.toast(context, "Folded part deleted. Undo brings it back")
+                },
+            ),
+        )
+    }
+    val startFold = {
+        when (val candidate = formattingController?.foldCandidate()) {
+            is FormattingController.FoldCandidate.Ready ->
+                foldTitleRequest = FoldTitleRequest.New(candidate.start, candidate.end, candidate.firstWords, candidate.text)
+            is FormattingController.FoldCandidate.Refused -> ToastHandler.toast(
+                context,
+                when (candidate.reason) {
+                    FoldEdits.Refusal.NOTHING_SELECTED -> "Select the text to fold first"
+                    FoldEdits.Refusal.TOUCHES_A_FOLD -> "A folded part cannot hold another folded part"
+                },
+            )
+            null -> Unit
+        }
+    }
 
     // ── Recordings shown inside the text ──
     // A removal of recordings from the text that waits for the user's yes.
@@ -258,6 +306,8 @@ fun ModifyNoteScreen(
                 ModifyNoteEvent.ShowMenu -> showMenu = true
                 is ModifyNoteEvent.PerformSearch -> {
                     val sh = searchHelper ?: return@collectLatest
+                    // What is found inside a closed folded part has to be seen.
+                    formattingController?.openFoldsContaining(event.searchText)
                     sh.performSearch(event.searchText)
                     searchMatchText = sh.getMatchIndexText()
                     showSearchNav = sh.hasMatches()
@@ -395,6 +445,8 @@ fun ModifyNoteScreen(
         onFormatAction = { action -> formattingController?.perform(action) },
         recordingItem = recordingItem,
         onRecordingItemHeight = { uuid, heightPx -> formattingController?.setRecordingLineHeight(uuid, heightPx) },
+        foldItem = foldItem,
+        onFoldItemHeight = { title, heightPx -> formattingController?.setFoldLineHeight(title, heightPx) },
         onRichPanelOpenChange = { isRichPanelOpen = it },
         actions = ModifyNoteActions(
             onBack = {
@@ -418,6 +470,7 @@ fun ModifyNoteScreen(
             onMenuClick = { viewModel.action(ModifyNoteIntention.OpenMenu) },
             onSearch = { query ->
                 val sh = searchHelper ?: return@ModifyNoteActions
+                formattingController?.openFoldsContaining(query)
                 sh.performSearch(query)
                 searchMatchText = sh.getMatchIndexText()
                 val hasMatches = sh.hasMatches()
@@ -447,6 +500,8 @@ fun ModifyNoteScreen(
             onRecordings = { openRecordings() },
             onRecord = recordForNote,
             onRecordIntoText = recordIntoText,
+            onFold = startFold,
+            onFoldAll = { formattingController?.foldAll() },
             onTitleChanged = { viewModel.action(ModifyNoteIntention.TitleChanged(it)) },
             onTitleFocused = {
                 contentFocused = false
@@ -531,6 +586,24 @@ fun ModifyNoteScreen(
         )
     }
 
+    foldTitleRequest?.let { request ->
+        FoldTitleDialog(
+            initialTitle = request.title,
+            firstWords = request.firstWords,
+            textToTitle = request.text,
+            isRename = request is FoldTitleRequest.Rename,
+            startWithAi = request.startWithAi,
+            onConfirm = { title ->
+                foldTitleRequest = null
+                when (request) {
+                    is FoldTitleRequest.New -> formattingController?.fold(request.start, request.end, title)
+                    is FoldTitleRequest.Rename -> formattingController?.renameFold(request.index, title)
+                }
+            },
+            onDismiss = { foldTitleRequest = null },
+        )
+    }
+
     // Taking a recording out of the text deletes it in full, so it is asked first.
     recordingRemoval?.let { removal ->
         DeleteRecordingDialog(
@@ -557,6 +630,30 @@ private fun RecordingNotAvailable() {
     }
 }
 
+/** A short line that is being asked for. [text] is what it stands for (it goes to the AI service only if the user says so). */
+private sealed interface FoldTitleRequest {
+    val title: String
+    val firstWords: String
+    val text: String
+    val startWithAi: Boolean
+
+    /** For `[start, end)` of the note's text, which is about to be folded. */
+    data class New(val start: Int, val end: Int, override val firstWords: String, override val text: String) : FoldTitleRequest {
+        override val title: String get() = firstWords
+        override val startWithAi: Boolean get() = false
+    }
+
+    /** For the fold at this place among the note's folds. */
+    data class Rename(
+        val index: Int,
+        override val title: String,
+        override val text: String,
+        override val startWithAi: Boolean = false,
+    ) : FoldTitleRequest {
+        override val firstWords: String get() = com.example.securenotes.shared.data.richtext.FoldToken.firstWords(text).ifEmpty { title }
+    }
+}
+
 /** Recordings the user is removing from the text, and the edit that removes their lines. */
 private class RecordingRemoval(val recordings: List<Recording>, val proceed: () -> Unit)
 
@@ -578,6 +675,8 @@ private fun DisplayModifyNoteScreen(
     actions: ModifyNoteActions,
     recordingItem: @Composable (uuid: String) -> Unit = {},
     onRecordingItemHeight: (uuid: String, heightPx: Int) -> Unit = { _, _ -> },
+    foldItem: @Composable (FoldHeader) -> Unit = {},
+    onFoldItemHeight: (title: String, heightPx: Int) -> Unit = { _, _ -> },
     isNewNote: Boolean = false,
     /** A recording made with the mic at the top since the note was opened; the chip lights up for it. */
     newRecordingUuid: String? = null,
@@ -692,6 +791,10 @@ private fun DisplayModifyNoteScreen(
                         onMenuDismissed,
                         onClick = actions.onRevealSearch,
                     )
+                    // Only when the note has a folded part.
+                    if (formattingActiveState.hasFolds) {
+                        AppMenuItem("Fold all", painterResource(R.drawable.ic_fold), onMenuDismissed, onClick = actions.onFoldAll)
+                    }
                     AppMenuItem(
                         "Share",
                         rememberVectorPainter(Icons.Default.Share),
@@ -748,6 +851,8 @@ private fun DisplayModifyNoteScreen(
             onContentEditTextReady = actions.onContentEditTextReady,
             recordingItem = recordingItem,
             onRecordingItemHeight = onRecordingItemHeight,
+            foldItem = foldItem,
+            onFoldItemHeight = onFoldItemHeight,
             isNewNote = isNewNote,
         )
 
@@ -769,6 +874,7 @@ private fun DisplayModifyNoteScreen(
                 onAction = onFormatAction,
                 onRichPanelOpenChange = onRichPanelOpenChange,
                 onRecord = actions.onRecordIntoText,
+                onFold = actions.onFold,
             )
         }
     }
@@ -817,7 +923,7 @@ private val noopActions = ModifyNoteActions(
     onSearchPrev = {}, onCancelSearch = {}, onClearSearch = {},
     onRevealSearch = {}, onShare = {}, onDelete = {},
     onRecordings = {}, onRecord = {},
-    onRecordIntoText = {},
+    onRecordIntoText = {}, onFold = {}, onFoldAll = {},
     onTitleChanged = {},
     onTitleFocused = {}, onContentFocused = {},
     onTitleEditTextReady = {}, onContentEditTextReady = {},

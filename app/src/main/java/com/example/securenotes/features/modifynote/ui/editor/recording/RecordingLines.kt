@@ -5,6 +5,7 @@ import android.text.Editable
 import android.text.Spanned
 import android.text.style.LineHeightSpan
 import android.view.View
+import com.example.securenotes.features.modifynote.ui.editor.fold.NoCaretSpan
 import com.example.securenotes.features.modifynote.ui.editor.marker.MarkerDerivedSpan
 import com.example.securenotes.features.modifynote.ui.editor.marker.MarkerHideColorSpan
 import com.example.securenotes.features.modifynote.ui.editor.marker.MarkerHideSizeSpan
@@ -53,8 +54,10 @@ class RecordingLines(view: View) {
     fun setHeight(uuid: String, heightPx: Int): Boolean = heights.put(uuid, heightPx) != heightPx
 
     /** Puts the spans on every recording line. Spans from an earlier call must have been stripped. */
-    fun render(text: Editable) {
+    fun render(text: Editable, hidden: List<IntRange> = emptyList()) {
         for (token in RecordingToken.findAll(text)) {
+            // Inside a closed fold: no room is kept and no item is shown.
+            if (hidden.any { token.start in it }) continue
             val aloneOnItsLine = (token.start == 0 || text[token.start - 1] == '\n') &&
                 (token.end == text.length || text[token.end] == '\n')
             if (!aloneOnItsLine) continue
@@ -62,6 +65,7 @@ class RecordingLines(view: View) {
             val height = heights[token.uuid] ?: heightBeforeMeasuring
             // The line span first: the size span after it makes Android lay the line out again.
             text.setSpan(RecordingLineSpan(token.uuid, height), token.start, token.end, flag)
+            text.setSpan(NoCaretSpan(), token.start, token.end, flag)
             text.setSpan(MarkerHideSizeSpan(), token.start, token.end, flag)
             text.setSpan(MarkerHideColorSpan(), token.start, token.end, flag)
         }

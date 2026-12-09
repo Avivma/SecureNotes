@@ -3,6 +3,7 @@ package com.example.securenotes.features.modifynote.ui.editor.recording
 import android.text.Editable
 import android.text.Spanned
 import com.example.securenotes.features.modifynote.ui.editor.direction.LineDirection
+import com.example.securenotes.features.modifynote.ui.editor.fold.NoCaretSpan
 import com.example.securenotes.features.modifynote.ui.editor.format.InlineFormatter
 import com.example.securenotes.features.modifynote.ui.editor.span.TextLines
 import com.example.securenotes.features.modifynote.ui.editor.span.hasParagraphFlag
@@ -51,8 +52,8 @@ internal object RecordingLineEdits {
         return end + 1
     }
 
-    /** A recording line is neither a heading nor styled, whatever stood around the place it was put in. */
-    private fun keepFormattingOff(text: Editable, start: Int, end: Int) {
+    /** A recording line (or a fold's token line) is neither a heading nor styled, whatever stood around the place it was put in. */
+    fun keepFormattingOff(text: Editable, start: Int, end: Int) {
         val lineEnd = (end + 1).coerceAtMost(text.length)
         text.getSpans(start, lineEnd, Any::class.java).filter { text.hasParagraphFlag(it) }.forEach { span ->
             val spanStart = text.getSpanStart(span)
@@ -92,15 +93,17 @@ internal object RecordingLineEdits {
     }
 
     /**
-     * Where a caret at [caret] goes if that is on a recording line: on past it
+     * Where a caret at [caret] goes if that is on a recording line, a fold's token line or inside a closed fold: on past it
      * in the direction it was moving ([cameFrom] is where it stood before).
      * Returns [caret] itself when it is not on such a line.
      */
     fun caretOffLine(text: Spanned, caret: Int, cameFrom: Int): Int {
-        val span = text.getSpans(caret, caret, RecordingLineSpan::class.java).firstOrNull() ?: return caret
-        val start = text.getSpanStart(span)
-        val end = text.getSpanEnd(span)
-        if (caret < start || caret > end) return caret
+        // The widest range the caret is in: a closed fold is one range from its first line to its last.
+        val spans = text.getSpans(caret, caret, NoCaretSpan::class.java)
+            .filter { caret >= text.getSpanStart(it) && caret <= text.getSpanEnd(it) }
+        if (spans.isEmpty()) return caret
+        val start = spans.minOf { text.getSpanStart(it) }
+        val end = spans.maxOf { text.getSpanEnd(it) }
         val above = start - 1
         val below = end + 1
         return when {
