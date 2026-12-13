@@ -383,6 +383,12 @@ class FormattingController(
         afterFoldEdit()
     }
 
+    /** Opens the closed fold that hides the character at [offset] of the text, if one does. */
+    fun openFoldAt(offset: Int) {
+        val text = editText.text ?: return
+        FoldEdits.closedFoldHiding(text, offset)?.let(::toggleFold)
+    }
+
     /** The text inside the fold, as plain text (for a suggested short line). */
     fun foldText(index: Int): String {
         val text = editText.text ?: return ""

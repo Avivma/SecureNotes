@@ -478,12 +478,13 @@ fun ModifyNoteScreen(
                 viewModel.action(ModifyNoteIntention.SearchActiveChanged(hasMatches))
                 showSearchNav = hasMatches
             },
+            // A result inside a folded part that was closed meanwhile opens it again.
             onSearchNext = {
-                searchHelper?.goToNextMatch()
+                searchHelper?.goToNextMatch { formattingController?.openFoldAt(it) }
                 searchMatchText = searchHelper?.getMatchIndexText() ?: ""
             },
             onSearchPrev = {
-                searchHelper?.goToPreviousMatch()
+                searchHelper?.goToPreviousMatch { formattingController?.openFoldAt(it) }
                 searchMatchText = searchHelper?.getMatchIndexText() ?: ""
             },
             onCancelSearch = { viewModel.action(ModifyNoteIntention.HideSearch) },
@@ -839,10 +840,11 @@ private fun DisplayModifyNoteScreen(
         )
 
         // Editor
+        // The text stands 20dp from the screen's sides: 8dp here, the rest inside the section.
         NoteEditorSection(
             modifier = Modifier
                 .weight(1f)
-                .padding(horizontal = 20.dp),
+                .padding(horizontal = 8.dp),
             viewData = viewData,
             onTitleChanged = actions.onTitleChanged,
             onTitleFocused = actions.onTitleFocused,

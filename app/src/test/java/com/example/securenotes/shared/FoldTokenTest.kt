@@ -1,5 +1,6 @@
 package com.example.securenotes.shared
 
+import com.example.securenotes.features.modifynote.ui.editor.fold.FoldEdits
 import com.example.securenotes.features.transcript.domain.SuggestTitleUseCase
 import com.example.securenotes.shared.data.richtext.FoldToken
 import com.example.securenotes.shared.share.NoteShare
@@ -93,6 +94,18 @@ class FoldTokenTest {
         assertFalse(FoldToken.touchesToken(text, bodyStart, bodyStart + 4))
         assertTrue(FoldToken.touchesToken(text, 0, 5))
         assertTrue(FoldToken.touchesToken(text, bodyStart, text.length))
+    }
+
+    @Test
+    fun aPlaceInTheTextIsHiddenOnlyByTheClosedFoldItIsIn() {
+        val text = "ab\n$closed\nbody\n$end\ncd\n$open\nseen\n$end\n${FoldToken.header("Third", false)}\nlast\n$end"
+
+        assertEquals(null, FoldEdits.closedFoldHiding(text, 0))
+        assertEquals(0, FoldEdits.closedFoldHiding(text, text.indexOf("body")))
+        assertEquals(0, FoldEdits.closedFoldHiding(text, text.indexOf("body") + 3))
+        assertEquals(null, FoldEdits.closedFoldHiding(text, text.indexOf("cd")))
+        assertEquals(null, FoldEdits.closedFoldHiding(text, text.indexOf("seen")))
+        assertEquals(2, FoldEdits.closedFoldHiding(text, text.indexOf("last")))
     }
 
     @Test

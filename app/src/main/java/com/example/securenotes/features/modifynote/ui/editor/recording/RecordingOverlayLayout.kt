@@ -2,6 +2,8 @@ package com.example.securenotes.features.modifynote.ui.editor.recording
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.text.Spanned
 import android.view.MotionEvent
 import android.view.ViewTreeObserver
@@ -12,8 +14,10 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.ComposeView
 import com.example.securenotes.features.modifynote.ui.editor.FormatAwareEditText
+import com.example.securenotes.features.modifynote.ui.editor.fold.FoldFrame
 import com.example.securenotes.features.modifynote.ui.editor.fold.FoldHeader
 import com.example.securenotes.features.modifynote.ui.editor.fold.FoldLineSpan
+import com.example.securenotes.features.modifynote.ui.editor.fold.OpenFoldSpan
 
 /**
  * Holds the note's text box and, over each recording line in it, the real item
@@ -22,7 +26,10 @@ import com.example.securenotes.features.modifynote.ui.editor.fold.FoldLineSpan
  * the item into that room and tells how tall the item is, so the room fits it
  * also when the item opens and closes.
  *
- * The short line of a folded part is shown the same way, over the fold's header line.
+ * The short line of a folded part is shown the same way, over the fold's header
+ * line. Its card is as wide as this layout, so it reaches past the text into
+ * the text box's side padding. Behind the lines of an open fold this draws the
+ * rest of the card and the panel the lines stand on.
  */
 @SuppressLint("ViewConstructor")
 class RecordingOverlayLayout(
@@ -36,7 +43,18 @@ class RecordingOverlayLayout(
     private val foldItem: @Composable (FoldHeader) -> Unit = {},
     /** The header line of the fold with this short line has to be this tall, in pixels. */
     private val onFoldItemHeight: (title: String, heightPx: Int) -> Unit = { _, _ -> },
+    /** The colour of a fold's card. */
+    foldCardColor: Int = 0,
+    /** The colour of the panel inside an open fold: the colour of the page under the text. */
+    foldPanelColor: Int = 0,
 ) : FrameLayout(context) {
+
+    /** Where the card and the panel of one open fold are, from the top of this layout. */
+    private data class OpenFoldFrame(val cardTop: Int, val cardBottom: Int, val panelTop: Int, val panelBottom: Int)
+
+    private var openFoldFrames = emptyList<OpenFoldFrame>()
+    private val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = foldCardColor }
+    private val panelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = foldPanelColor }
 
     /** The short lines on screen, by the fold's place among the folds. */
     private val foldItems = mutableMapOf<Int, Pair<ComposeView, MutableState<FoldHeader>>>()
@@ -44,7 +62,12 @@ class RecordingOverlayLayout(
     /** The items on screen. A recording shown twice has two, so the key is the uuid and which time it is. */
     private val items = mutableMapOf<String, ComposeView>()
 
-    private val gapPx = (GAP_DP * resources.displayMetrics.density).toInt()
+    private val density = resources.displayMetrics.density
+    private val gapPx = (GAP_DP * density).toInt()
+    private val rimPx = FoldFrame.RIM_DP * density
+    private val panelPadPx = (FoldFrame.PANEL_PAD_DP * density).toInt()
+    private val cardRadiusPx = FoldFrame.CARD_RADIUS_DP * density
+    private val panelRadiusPx = FoldFrame.PANEL_RADIUS_DP * density
 
     /** Heights that are on their way to be told, so each is told once at a time. */
     private val heightsBeingTold = mutableSetOf<String>()
@@ -57,6 +80,22 @@ class RecordingOverlayLayout(
     init {
         // As tall as its text, so it grows with it and the page scrolls, not the text box inside itself.
         addView(editText, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        // It draws the frames of the open folds itself, behind the text.
+        setWillNotDraw(false)
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val right = width.toFloat()
+        for (frame in openFoldFrames) {
+            canvas.drawRoundRect(
+                0f, frame.cardTop.toFloat(), right, frame.cardBottom.toFloat(), cardRadiusPx, cardRadiusPx, cardPaint,
+            )
+            canvas.drawRoundRect(
+                rimPx, frame.panelTop.toFloat(), right - rimPx, frame.panelBottom.toFloat(),
+                panelRadiusPx, panelRadiusPx, panelPaint,
+            )
+        }
     }
 
     /**
@@ -110,16 +149,32 @@ class RecordingOverlayLayout(
         for (fold in folds) {
             val (view, shown) = foldItems.getOrPut(fold.header.index) { newFoldItem(fold.header) }
             shown.value = fold.header
-            place(view, layout.getLineTop(layout.getLineForOffset(text.getSpanStart(fold))))
+            place(view, layout.getLineTop(layout.getLineForOffset(text.getSpanStart(fold))), isAsWideAsThis = true)
             val title = fold.header.title
-            tellHeight(view, fold.heightPx, "fold:$title:") { onFoldItemHeight(title, it) }
+            tellHeight(view, fold.itemHeightPx, "fold:$title:") { onFoldItemHeight(title, it) }
+        }
+
+        val textTop = editText.top + editText.totalPaddingTop
+        val frames = text.getSpans(0, text.length, OpenFoldSpan::class.java).map { open ->
+            val headerLine = layout.getLineForOffset(text.getSpanStart(open))
+            val endLine = layout.getLineForOffset((text.getSpanEnd(open) - 1).coerceAtLeast(0))
+            OpenFoldFrame(
+                cardTop = textTop + layout.getLineTop(headerLine) + gapPx,
+                cardBottom = textTop + layout.getLineBottom(endLine) - gapPx,
+                panelTop = textTop + layout.getLineBottom(headerLine) - panelPadPx,
+                panelBottom = textTop + layout.getLineTop(endLine) + panelPadPx,
+            )
+        }
+        if (frames != openFoldFrames) {
+            openFoldFrames = frames
+            invalidate()
         }
     }
 
-    /** Puts [view] over the line whose top is [lineTop], as wide as the text. */
-    private fun place(view: ComposeView, lineTop: Int) {
-        val side = editText.left + editText.totalPaddingLeft
-        val otherSide = (width - editText.right) + editText.totalPaddingRight
+    /** Puts [view] over the line whose top is [lineTop], as wide as the text, or as wide as this layout. */
+    private fun place(view: ComposeView, lineTop: Int, isAsWideAsThis: Boolean = false) {
+        val side = if (isAsWideAsThis) 0 else editText.left + editText.totalPaddingLeft
+        val otherSide = if (isAsWideAsThis) 0 else (width - editText.right) + editText.totalPaddingRight
         val params = view.layoutParams as LayoutParams
         if (params.leftMargin != side || params.rightMargin != otherSide) {
             params.leftMargin = side
@@ -159,6 +214,6 @@ class RecordingOverlayLayout(
 
     private companion object {
         /** Free room above and below an item, so it does not touch the lines of text around it. */
-        const val GAP_DP = 4
+        const val GAP_DP = FoldFrame.GAP_DP
     }
 }

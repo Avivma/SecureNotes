@@ -104,6 +104,12 @@ object FoldEdits {
         }
     }
 
+    /** Which closed fold hides the character at [offset], as its place in the list of folds; `null` for none. */
+    fun closedFoldHiding(text: CharSequence, offset: Int): Int? =
+        FoldToken.findAll(text)
+            .indexOfFirst { !it.isOpen && offset >= it.bodyStart && offset < it.endStart }
+            .takeIf { it >= 0 }
+
     /**
      * Which closed fold an edit would break into, as its place in the list of
      * folds; `null` for none. [before] is the text before the edit, which took

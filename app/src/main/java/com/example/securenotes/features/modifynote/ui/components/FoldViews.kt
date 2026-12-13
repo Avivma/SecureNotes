@@ -105,7 +105,7 @@ fun FoldHeaderItem(header: FoldHeader, actions: FoldActions) {
                     onLongClick = { isMenuOpen = true },
                     onClick = actions.onToggle,
                 )
-                .padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

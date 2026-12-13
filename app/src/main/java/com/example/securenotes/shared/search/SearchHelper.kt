@@ -2,6 +2,8 @@ package com.example.securenotes.shared.search
 
 import android.text.Spannable
 import android.text.style.BackgroundColorSpan
+import android.view.View
+import android.view.ViewTreeObserver
 import android.widget.EditText
 import androidx.core.content.ContextCompat
 import com.example.securenotes.R
@@ -42,20 +44,32 @@ class SearchHelper (
         onMatchChanged(getMatchIndexText())
     }
 
-    fun goToNextMatch() {
+    /**
+     * @param reveal called before the result is shown, with its place in the
+     * content's text, when the result is in the content: what hides it can be opened.
+     */
+    fun goToNextMatch(reveal: (contentOffset: Int) -> Unit = {}) {
         if (matchPositions.isEmpty()) return
         currentMatchIndex = (currentMatchIndex + 1) % matchPositions.size
+        revealCurrent(reveal)
         applyHighlights()
         scrollToMatch()
         onMatchChanged(getMatchIndexText())
     }
 
-    fun goToPreviousMatch() {
+    fun goToPreviousMatch(reveal: (contentOffset: Int) -> Unit = {}) {
         if (matchPositions.isEmpty()) return
         currentMatchIndex = (currentMatchIndex - 1 + matchPositions.size) % matchPositions.size
+        revealCurrent(reveal)
         applyHighlights()
         scrollToMatch()
         onMatchChanged(getMatchIndexText())
+    }
+
+    private fun revealCurrent(reveal: (contentOffset: Int) -> Unit) {
+        val match = matchPositions.getOrNull(currentMatchIndex) ?: return
+        val contentStart = match.start - (titleEditText.text.length + 1)
+        if (contentStart >= 0) reveal(contentStart)
     }
 
     fun clearSearch() {
@@ -89,9 +103,29 @@ class SearchHelper (
         }
     }
 
+    /**
+     * Runs [action] once the page has its size. After a change of the text,
+     * such as a folded part that opened, the page is as tall as before until
+     * it is laid out again, and a scroll would stop short.
+     */
+    private fun whenLaidOut(view: View, action: () -> Unit) {
+        view.post {
+            if (!view.isLayoutRequested) {
+                action()
+                return@post
+            }
+            view.viewTreeObserver.addOnGlobalLayoutListener(object : ViewTreeObserver.OnGlobalLayoutListener {
+                override fun onGlobalLayout() {
+                    view.viewTreeObserver.removeOnGlobalLayoutListener(this)
+                    action()
+                }
+            })
+        }
+    }
+
     private fun animateScroll(editText: EditText, position: Int, forceScroll: Boolean = false) {
-        editText.post {
-            val layout = editText.layout ?: return@post
+        whenLaidOut(editText) {
+            val layout = editText.layout ?: return@whenLaidOut
             val line = layout.getLineForOffset(position)
             val matchTop = layout.getLineTop(line) + editText.top
             val matchBottom = layout.getLineBottom(line) + editText.top
@@ -112,7 +146,7 @@ class SearchHelper (
             val buffer = (viewHeight * 0.2f).toInt()
             val uTop = visibleTop + buffer
             val uBottom = visibleBottom - buffer
-            if (!forceScroll && matchTop >= uTop && matchBottom <= uBottom) return@post
+            if (!forceScroll && matchTop >= uTop && matchBottom <= uBottom) return@whenLaidOut
 
             // Scroll to center the match in the viewport
             val matchCenter = (matchTop + matchBottom) / 2
